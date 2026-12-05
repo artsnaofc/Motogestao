@@ -99,7 +99,11 @@ import { getEffectiveItemTime, combineLocalDateAndTimeMs, compareByDateTimeDesc 
 import { getEffectiveUserId } from '../lib/authUtils';
 import { syncQueueManager } from '../lib/syncQueue';
 import { planningStorage, ExpenseBudgetsMap } from '../lib/planningStorage';
-import { computeExpenseWindowTotals, getCategoryBudgetStatuses } from '../lib/budgetUtils';
+import {
+  computeExpenseWindowTotals,
+  getCategoryBudgetStatuses,
+  resolveBudgetWindowOptionsForPeriod,
+} from '../lib/budgetUtils';
 import { BudgetLimitsModal } from '../components/BudgetLimitsModal';
 import { BudgetOverviewPanel, CategoryBudgetBars } from '../components/BudgetProgressComponents';
 import { useData } from '../contexts/DataContext';
@@ -1998,8 +2002,16 @@ export function Dashboard() {
   }, [transactions, reserveTransactions]);
 
   const expenseWindowTotals = useMemo(
-    () => computeExpenseWindowTotals(transactions, reserveTransactions),
-    [transactions, reserveTransactions]
+    () =>
+      computeExpenseWindowTotals(
+        transactions,
+        reserveTransactions,
+        resolveBudgetWindowOptionsForPeriod(globalPeriod, customDateRange, {
+          includeIgnored: showIgnoredInCharts,
+          reserves,
+        })
+      ),
+    [transactions, reserveTransactions, globalPeriod, customDateRange, showIgnoredInCharts, reserves]
   );
 
   const allEditableExpenseCategories = useMemo(() => {

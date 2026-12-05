@@ -1,5 +1,18 @@
-import { format, startOfWeek, endOfWeek } from 'date-fns';
-import { Transaction, ReserveTransaction } from '../types';
+import {
+  addDays,
+  addMonths,
+  differenceInCalendarDays,
+  endOfMonth,
+  endOfWeek,
+  endOfYear,
+  format,
+  startOfMonth,
+  startOfWeek,
+  subDays,
+  subMonths,
+  subYears,
+} from 'date-fns';
+import { Reserve, ReserveTransaction, Transaction } from '../types';
 import {
   BudgetPeriod,
   CategoryBudgetRule,
@@ -11,11 +24,35 @@ import { getTodayLocalDateStr } from './utils';
 
 export type BudgetSeverity = 'ok' | 'warning' | 'exceeded';
 
+export interface ExpenseWindowBoundsInfo {
+  dayStr: string;
+  weekStartStr: string;
+  weekEndStr: string;
+  monthKey: string;
+  monthStartStr: string;
+  monthEndStr: string;
+  isCustomWeekRange?: boolean;
+}
+
+export interface ComputeExpenseWindowOptions {
+  referenceDateStr?: string;
+  weekStartStr?: string;
+  weekEndStr?: string;
+  dayStartStr?: string;
+  dayEndStr?: string;
+  monthStartStr?: string;
+  monthEndStr?: string;
+  isCustomWeekRange?: boolean;
+  includeIgnored?: boolean;
+  reserves?: Reserve[];
+}
+
 export interface BudgetPeriodStatus {
   category: string;
   period: BudgetPeriod;
   label: string;
   shortLabel: string;
+  rangeLabel?: string;
   limit: number;
   spent: number;
   pending: number;
@@ -37,6 +74,7 @@ export interface ExpenseWindowTotals {
   totalDailyPending: number;
   totalWeeklyPending: number;
   totalMonthlyPending: number;
+  bounds: ExpenseWindowBoundsInfo;
 }
 
 export interface SimulatedBudgetPeriodImpact extends BudgetPeriodStatus {
@@ -54,42 +92,285 @@ export const BUDGET_PERIOD_LABELS: Record<BudgetPeriod, { label: string; shortLa
   monthly: { label: 'Mensal', shortLabel: 'Mês', rangeText: 'Mês' },
 };
 
+function normalizeCategoryName(cat?: string | null): string {
+  return String(cat || '').trim();
+}
+
+function normalizeCategoryKey(cat?: string | null): string {
+  return normalizeCategoryName(cat).toLowerCase();
+}
+
+export function getCategoryRecordAmount(record: Record<string, number>, category: string): number {
+  if (!record || !category) return 0;
+  if (typeof record[category] === 'number') return record[category];
+  const targetNorm = normalizeCategoryKey(category);
+  if (!targetNorm) return 0;
+  let sum = 0;
+  for (const [k, v] of Object.entries(record)) {
+    if (normalizeCategoryKey(k) === targetNorm) {
+      sum += Number(v) || 0;
+    }
+  }
+  return sum;
+}
+
 function isIgnoredNonExpenseCategory(cat?: string | null): boolean {
-  const norm = (cat || '').toLowerCase().trim();
+  const norm = normalizeCategoryKey(cat);
   return (
     norm === 'aporte reserva' ||
     norm === 'resgate reserva' ||
     norm === 'resgate de reserva' ||
+    norm === 'resgate' ||
     norm === 'compra de investimentos' ||
     norm === 'investimentos' ||
-    norm === 'transferência p/ caixa'
+    norm === 'investimento' ||
+    norm === 'investimento na carteira' ||
+    norm === 'transferência p/ caixa' ||
+    norm === 'transferencia p/ caixa' ||
+    norm === 'transferência para o caixa' ||
+    norm === 'transferencia para o caixa'
   );
 }
 
 function isAssetPurchaseReserveTx(rt: any): boolean {
+  const cat = normalizeCategoryKey(rt?.category);
+  const desc = String(rt?.description || '').toLowerCase().trim();
   return Boolean(
     rt?.linked_investment_id ||
       rt?.originalCategory === 'Investimentos' ||
-      String(rt?.category || '').toLowerCase() === 'investimentos' ||
-      String(rt?.description || '').includes('Investimento:')
+      cat === 'investimentos' ||
+      cat === 'investimento' ||
+      cat === 'investimento na carteira' ||
+      desc.includes('investiment') ||
+      desc.includes('compra de ativo') ||
+      desc.includes('compra ativo')
   );
 }
 
-export function getPeriodWindowBounds(referenceDateStr?: string) {
-  const dayStr = (referenceDateStr || getTodayLocalDateStr()).split('T')[0];
+function isTransferToCashReserveTx(rt: any): boolean {
+  const cat = normalizeCategoryKey(rt?.category);
+  const desc = String(rt?.description || '').toLowerCase().trim();
+  if (
+    cat === 'resgate' ||
+    cat === 'resgate reserva' ||
+    cat === 'resgate de reserva' ||
+    cat === 'transferência p/ caixa' ||
+    cat === 'transferencia p/ caixa' ||
+    cat === 'transferência para o caixa' ||
+    cat === 'transferencia para o caixa'
+  ) {
+    return true;
+  }
+  if (
+    desc.includes('transferência para o caixa') ||
+    desc.includes('transferencia para o caixa') ||
+    desc.includes('p/ o caixa') ||
+    desc.includes('para o caixa')
+  ) {
+    return true;
+  }
+  return false;
+}
+
+export function formatShortDateBR(dateStr?: string | null): string {
+  if (!dateStr) return '--/--';
+  const clean = String(dateStr).split('T')[0];
+  const parts = clean.split('-');
+  if (parts.length !== 3) return clean;
+  return `${parts[2]}/${parts[1]}`;
+}
+
+export function formatBudgetRangeLabel(period: BudgetPeriod, bounds?: ExpenseWindowBoundsInfo): string {
+  if (!bounds) return BUDGET_PERIOD_LABELS[period].rangeText;
+  if (period === 'daily') {
+    const todayStr = getTodayLocalDateStr();
+    return bounds.dayStr === todayStr ? `Hoje (${formatShortDateBR(bounds.dayStr)})` : formatShortDateBR(bounds.dayStr);
+  }
+  if (period === 'weekly') {
+    return `${formatShortDateBR(bounds.weekStartStr)}–${formatShortDateBR(bounds.weekEndStr)}`;
+  }
+  const [y, m] = bounds.monthKey.split('-');
+  return y && m ? `${m}/${y}` : bounds.monthKey;
+}
+
+export function getPeriodWindowBounds(
+  referenceOrOptions?: string | ComputeExpenseWindowOptions
+): ExpenseWindowBoundsInfo {
+  const opts: ComputeExpenseWindowOptions =
+    typeof referenceOrOptions === 'string'
+      ? { referenceDateStr: referenceOrOptions }
+      : (referenceOrOptions || {});
+
+  const dayStr = ((opts.dayStartStr || opts.referenceDateStr || getTodayLocalDateStr()) as string).split('T')[0];
   const refDate = parseLocalDate(dayStr);
-  const weekStartStr = format(startOfWeek(refDate, { weekStartsOn: 1 }), 'yyyy-MM-dd');
-  const weekEndStr = format(endOfWeek(refDate, { weekStartsOn: 1 }), 'yyyy-MM-dd');
-  const monthKey = dayStr.slice(0, 7);
-  return { dayStr, weekStartStr, weekEndStr, monthKey };
+
+  const weekStartStr = (
+    opts.weekStartStr || format(startOfWeek(refDate, { weekStartsOn: 1 }), 'yyyy-MM-dd')
+  ).split('T')[0];
+  const weekEndStr = (
+    opts.weekEndStr || format(endOfWeek(refDate, { weekStartsOn: 1 }), 'yyyy-MM-dd')
+  ).split('T')[0];
+
+  const monthStartStr = (
+    opts.monthStartStr || format(startOfMonth(refDate), 'yyyy-MM-dd')
+  ).split('T')[0];
+  const monthEndStr = (
+    opts.monthEndStr || format(endOfMonth(refDate), 'yyyy-MM-dd')
+  ).split('T')[0];
+  const monthKey = monthStartStr.slice(0, 7);
+
+  return {
+    dayStr,
+    weekStartStr: weekStartStr <= weekEndStr ? weekStartStr : weekEndStr,
+    weekEndStr: weekStartStr <= weekEndStr ? weekEndStr : weekStartStr,
+    monthKey,
+    monthStartStr: monthStartStr <= monthEndStr ? monthStartStr : monthEndStr,
+    monthEndStr: monthStartStr <= monthEndStr ? monthEndStr : monthStartStr,
+    isCustomWeekRange: Boolean(opts.isCustomWeekRange),
+  };
+}
+
+/**
+ * Resolve o intervalo exato (diário, semanal e mensal) para os tetos com base no período selecionado no filtro global.
+ */
+export function resolveBudgetWindowOptionsForPeriod(
+  globalPeriod: string,
+  customDateRange?: { start?: string; end?: string } | null,
+  extra?: { includeIgnored?: boolean; reserves?: Reserve[] }
+): ComputeExpenseWindowOptions {
+  const todayStr = getTodayLocalDateStr();
+  const todayDate = parseLocalDate(todayStr);
+
+  const baseExtra = {
+    includeIgnored: Boolean(extra?.includeIgnored),
+    reserves: extra?.reserves,
+  };
+
+  if (globalPeriod === 'yesterday') {
+    const yStr = format(subDays(todayDate, 1), 'yyyy-MM-dd');
+    return { ...baseExtra, referenceDateStr: yStr };
+  }
+
+  if (globalPeriod === 'week') {
+    const wStart = format(startOfWeek(todayDate, { weekStartsOn: 1 }), 'yyyy-MM-dd');
+    const wEnd = format(endOfWeek(todayDate, { weekStartsOn: 1 }), 'yyyy-MM-dd');
+    return {
+      ...baseExtra,
+      referenceDateStr: todayStr,
+      weekStartStr: wStart,
+      weekEndStr: wEnd,
+      isCustomWeekRange: false,
+    };
+  }
+
+  if (globalPeriod === 'last7Days') {
+    const wStart = format(subDays(todayDate, 6), 'yyyy-MM-dd');
+    return {
+      ...baseExtra,
+      referenceDateStr: todayStr,
+      weekStartStr: wStart,
+      weekEndStr: todayStr,
+      isCustomWeekRange: true,
+    };
+  }
+
+  if (globalPeriod === 'lastMonth' || globalPeriod === 'last_month') {
+    const lastM = subMonths(todayDate, 1);
+    const mStart = format(startOfMonth(lastM), 'yyyy-MM-dd');
+    const mEnd = format(endOfMonth(lastM), 'yyyy-MM-dd');
+    return {
+      ...baseExtra,
+      referenceDateStr: mEnd,
+      monthStartStr: mStart,
+      monthEndStr: mEnd,
+    };
+  }
+
+  if (globalPeriod === 'nextMonth' || globalPeriod === 'next_month') {
+    const nextM = addMonths(todayDate, 1);
+    const mStart = format(startOfMonth(nextM), 'yyyy-MM-dd');
+    const mEnd = format(endOfMonth(nextM), 'yyyy-MM-dd');
+    return {
+      ...baseExtra,
+      referenceDateStr: mStart,
+      monthStartStr: mStart,
+      monthEndStr: mEnd,
+    };
+  }
+
+  if (globalPeriod === 'lastYear') {
+    const lastY = subYears(todayDate, 1);
+    const endYStr = format(endOfYear(lastY), 'yyyy-MM-dd');
+    return {
+      ...baseExtra,
+      referenceDateStr: endYStr,
+    };
+  }
+
+  if (globalPeriod === 'future') {
+    const tomorrowStr = format(addDays(todayDate, 1), 'yyyy-MM-dd');
+    return {
+      ...baseExtra,
+      referenceDateStr: tomorrowStr,
+    };
+  }
+
+  if (globalPeriod === 'custom' && customDateRange?.start && customDateRange?.end) {
+    const rawS = customDateRange.start.split('T')[0];
+    const rawE = customDateRange.end.split('T')[0];
+    if (rawS && rawE) {
+      const sStr = rawS <= rawE ? rawS : rawE;
+      const eStr = rawS <= rawE ? rawE : rawS;
+      const sDate = parseLocalDate(sStr);
+      const eDate = parseLocalDate(eStr);
+      const spanDays = differenceInCalendarDays(eDate, sDate) + 1;
+      const containsToday = todayStr >= sStr && todayStr <= eStr;
+      const refStr = spanDays === 1 ? sStr : containsToday ? todayStr : eStr;
+
+      if (spanDays >= 2 && spanDays <= 7) {
+        return {
+          ...baseExtra,
+          referenceDateStr: refStr,
+          weekStartStr: sStr,
+          weekEndStr: eStr,
+          isCustomWeekRange: true,
+        };
+      }
+
+      return {
+        ...baseExtra,
+        referenceDateStr: refStr,
+      };
+    }
+  }
+
+  // today, month, last30Days, last90Days, last3Months, thisYear, next30Days, all
+  return {
+    ...baseExtra,
+    referenceDateStr: todayStr,
+  };
 }
 
 export function computeExpenseWindowTotals(
   transactions: Transaction[] = [],
   reserveTransactions: ReserveTransaction[] = [],
-  referenceDateStr?: string
+  referenceOrOptions?: string | ComputeExpenseWindowOptions
 ): ExpenseWindowTotals {
-  const { dayStr, weekStartStr, weekEndStr, monthKey } = getPeriodWindowBounds(referenceDateStr);
+  const opts: ComputeExpenseWindowOptions =
+    typeof referenceOrOptions === 'string'
+      ? { referenceDateStr: referenceOrOptions }
+      : (referenceOrOptions || {});
+
+  const bounds = getPeriodWindowBounds(opts);
+  const { dayStr, weekStartStr, weekEndStr, monthStartStr, monthEndStr } = bounds;
+  const dayEndStr = (opts.dayEndStr || dayStr).split('T')[0];
+  const dayStartStr = (opts.dayStartStr || dayStr).split('T')[0];
+  const includeIgnored = Boolean(opts.includeIgnored);
+
+  const reserveMap = new Map<string, Reserve>();
+  (opts.reserves || []).forEach(r => {
+    if (r?.id) reserveMap.set(r.id, r);
+  });
 
   const daily: Record<string, number> = {};
   const weekly: Record<string, number> = {};
@@ -98,6 +379,17 @@ export function computeExpenseWindowTotals(
   const weeklyPending: Record<string, number> = {};
   const monthlyPending: Record<string, number> = {};
 
+  // Preserves first seen original casing per normalized key so categories merge consistently
+  const canonicalCategoryByNorm = new Map<string, string>();
+  const resolveCanonicalCategory = (rawCat: string): string => {
+    const trimmed = normalizeCategoryName(rawCat) || 'Outros';
+    const norm = trimmed.toLowerCase();
+    const existing = canonicalCategoryByNorm.get(norm);
+    if (existing) return existing;
+    canonicalCategoryByNorm.set(norm, trimmed);
+    return trimmed;
+  };
+
   let totalDaily = 0;
   let totalWeekly = 0;
   let totalMonthly = 0;
@@ -105,11 +397,12 @@ export function computeExpenseWindowTotals(
   let totalWeeklyPending = 0;
   let totalMonthlyPending = 0;
 
-  const accumulate = (cat: string, dateVal: string, amount: number, isPending: boolean) => {
+  const accumulate = (rawCat: string, dateVal: string, amount: number, isPending: boolean) => {
     if (!dateVal || !isFinite(amount) || amount <= 0) return;
-    const isDay = dateVal === dayStr;
+    const cat = resolveCanonicalCategory(rawCat);
+    const isDay = dateVal >= dayStartStr && dateVal <= dayEndStr;
     const isWeek = dateVal >= weekStartStr && dateVal <= weekEndStr;
-    const isMonth = dateVal.startsWith(monthKey);
+    const isMonth = dateVal >= monthStartStr && dateVal <= monthEndStr;
 
     if (isPending) {
       if (isDay) {
@@ -140,30 +433,43 @@ export function computeExpenseWindowTotals(
     }
   };
 
+  const txIdSet = new Set<string>();
+
   (transactions || []).forEach(t => {
+    if (t?.id) txIdSet.add(t.id);
     if (t.type !== 'expense') return;
     if ((t as any).is_investment_tx || (t as any).isInvestmentTx) return;
+    if (!includeIgnored && Boolean((t as any).ignore_in_charts)) return;
     if (isIgnoredNonExpenseCategory(t.category)) return;
     const isPending = t.payment_status === 'pending';
     const effectiveDate = isPending
       ? (t.due_date || t.date || '').split('T')[0]
       : (t.payment_date || t.date || '').split('T')[0];
-    const cat = t.category || 'Outros';
+    const cat = normalizeCategoryName(t.category) || 'Outros';
     accumulate(cat, effectiveDate, Number(t.amount) || 0, isPending);
   });
 
   (reserveTransactions || []).forEach(rt => {
     if (rt.type !== 'utilizacao') return;
+    if (!includeIgnored && Boolean(rt.ignore_in_charts)) return;
+    if (rt.transaction_id && txIdSet.has(rt.transaction_id)) return;
     if (isAssetPurchaseReserveTx(rt)) return;
-    const catNorm = (rt.category || '').toLowerCase().trim();
-    if (!catNorm || isIgnoredNonExpenseCategory(rt.category) || catNorm === 'outros') {
+    if (isTransferToCashReserveTx(rt)) return;
+
+    const matchedRes = rt.reserve_id ? reserveMap.get(rt.reserve_id) : undefined;
+    const rawCat = normalizeCategoryName(rt.category);
+    const resolvedCat = rawCat || normalizeCategoryName(matchedRes?.default_use_category);
+    const catNorm = resolvedCat.toLowerCase();
+
+    if (!catNorm || isIgnoredNonExpenseCategory(resolvedCat) || catNorm === 'outros') {
       return;
     }
+
     const isPending = rt.payment_status === 'pending';
     const effectiveDate = isPending
       ? (rt.due_date || rt.date || '').split('T')[0]
       : (rt.payment_date || rt.date || '').split('T')[0];
-    accumulate(rt.category || 'Outros', effectiveDate, Number(rt.amount) || 0, isPending);
+    accumulate(resolvedCat, effectiveDate, Number(rt.amount) || 0, isPending);
   });
 
   return {
@@ -179,6 +485,7 @@ export function computeExpenseWindowTotals(
     totalDailyPending,
     totalWeeklyPending,
     totalMonthlyPending,
+    bounds,
   };
 }
 
@@ -193,7 +500,8 @@ export function buildPeriodStatus(
   period: BudgetPeriod,
   limit: number,
   spent: number,
-  pending = 0
+  pending = 0,
+  bounds?: ExpenseWindowBoundsInfo
 ): BudgetPeriodStatus {
   const safeLimit = Math.max(0, limit);
   const safeSpent = Math.max(0, spent);
@@ -204,6 +512,7 @@ export function buildPeriodStatus(
     period,
     label: BUDGET_PERIOD_LABELS[period].label,
     shortLabel: BUDGET_PERIOD_LABELS[period].shortLabel,
+    rangeLabel: formatBudgetRangeLabel(period, bounds),
     limit: safeLimit,
     spent: safeSpent,
     pending: Math.max(0, pending),
@@ -218,7 +527,12 @@ export function getCategoryBudgetStatuses(
   budgets: ExpenseBudgetsMap,
   totals: ExpenseWindowTotals
 ): BudgetPeriodStatus[] {
-  const rule: CategoryBudgetRule | undefined = budgets[category];
+  let rule: CategoryBudgetRule | undefined = budgets[category];
+  if (!rule && category) {
+    const targetNorm = normalizeCategoryKey(category);
+    const matchedKey = Object.keys(budgets || {}).find(k => normalizeCategoryKey(k) === targetNorm);
+    if (matchedKey) rule = budgets[matchedKey];
+  }
   if (!rule) return [];
 
   const isGlobal = category === GLOBAL_EXPENSE_BUDGET_KEY;
@@ -226,7 +540,7 @@ export function getCategoryBudgetStatuses(
   const list: BudgetPeriodStatus[] = [];
 
   periods.forEach(period => {
-    const limit = rule[period];
+    const limit = rule![period];
     if (!limit || limit <= 0) return;
 
     const spent = isGlobal
@@ -236,10 +550,10 @@ export function getCategoryBudgetStatuses(
           ? totals.totalWeekly
           : totals.totalMonthly
       : period === 'daily'
-        ? totals.daily[category] || 0
+        ? getCategoryRecordAmount(totals.daily, category)
         : period === 'weekly'
-          ? totals.weekly[category] || 0
-          : totals.monthly[category] || 0;
+          ? getCategoryRecordAmount(totals.weekly, category)
+          : getCategoryRecordAmount(totals.monthly, category);
 
     const pending = isGlobal
       ? period === 'daily'
@@ -248,12 +562,12 @@ export function getCategoryBudgetStatuses(
           ? totals.totalWeeklyPending
           : totals.totalMonthlyPending
       : period === 'daily'
-        ? totals.dailyPending[category] || 0
+        ? getCategoryRecordAmount(totals.dailyPending, category)
         : period === 'weekly'
-          ? totals.weeklyPending[category] || 0
-          : totals.monthlyPending[category] || 0;
+          ? getCategoryRecordAmount(totals.weeklyPending, category)
+          : getCategoryRecordAmount(totals.monthlyPending, category);
 
-    list.push(buildPeriodStatus(category, period, limit, spent, pending));
+    list.push(buildPeriodStatus(category, period, limit, spent, pending, totals.bounds));
   });
 
   return list;
@@ -310,6 +624,7 @@ export function simulateExpenseBudgetImpact(params: {
   budgets: ExpenseBudgetsMap;
   transactions: Transaction[];
   reserveTransactions?: ReserveTransaction[];
+  reserves?: Reserve[];
 }): SimulatedBudgetPeriodImpact[] {
   const {
     category,
@@ -319,9 +634,13 @@ export function simulateExpenseBudgetImpact(params: {
     budgets,
     transactions,
     reserveTransactions = [],
+    reserves,
   } = params;
 
-  const refTotals = computeExpenseWindowTotals(transactions, reserveTransactions, dateStr);
+  const refTotals = computeExpenseWindowTotals(transactions, reserveTransactions, {
+    referenceDateStr: dateStr,
+    reserves,
+  });
   const results: SimulatedBudgetPeriodImpact[] = [];
   const safeExtra = isFinite(extraAmount) && extraAmount > 0 ? extraAmount : 0;
 

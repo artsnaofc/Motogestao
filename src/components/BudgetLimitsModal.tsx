@@ -24,7 +24,13 @@ import {
   GLOBAL_EXPENSE_BUDGET_KEY,
   planningStorage,
 } from '../lib/planningStorage';
-import { ExpenseWindowTotals, getBudgetSeverity, getBudgetSeverityStyles } from '../lib/budgetUtils';
+import {
+  ExpenseWindowTotals,
+  formatBudgetRangeLabel,
+  getBudgetSeverity,
+  getBudgetSeverityStyles,
+  getCategoryRecordAmount,
+} from '../lib/budgetUtils';
 import { toast } from '@/lib/toast';
 
 type BudgetPeriodKey = 'daily' | 'weekly' | 'monthly';
@@ -444,8 +450,9 @@ export function BudgetLimitsModal({
               )}
             </div>
             <p className="text-[10.5px] text-muted-foreground font-mono">
-              Total gasto: Hoje {hideValues ? '•••' : formatCurrency(totals.totalDaily)} • Sem{' '}
-              {hideValues ? '•••' : formatCurrency(totals.totalWeekly)} • Mês{' '}
+              Gasto ({formatBudgetRangeLabel('daily', totals.bounds)}):{' '}
+              {hideValues ? '•••' : formatCurrency(totals.totalDaily)} • Sem ({formatBudgetRangeLabel('weekly', totals.bounds)}):{' '}
+              {hideValues ? '•••' : formatCurrency(totals.totalWeekly)} • Mês ({formatBudgetRangeLabel('monthly', totals.bounds)}):{' '}
               {hideValues ? '•••' : formatCurrency(totals.totalMonthly)}
             </p>
           </div>
@@ -553,9 +560,9 @@ export function BudgetLimitsModal({
             <div className="space-y-2.5">
               {filteredCategories.map(cat => {
                 const d = drafts[cat] || { ...DEFAULT_EMPTY_DRAFT };
-                const spentDay = totals.daily[cat] || 0;
-                const spentWeek = totals.weekly[cat] || 0;
-                const spentMonth = totals.monthly[cat] || 0;
+                const spentDay = getCategoryRecordAmount(totals.daily, cat);
+                const spentWeek = getCategoryRecordAmount(totals.weekly, cat);
+                const spentMonth = getCategoryRecordAmount(totals.monthly, cat);
                 const dailyLim = d.dailyEnabled ? parseInputToNum(d.daily) : undefined;
                 const weeklyLim = d.weeklyEnabled ? parseInputToNum(d.weekly) : undefined;
                 const monthlyLim = d.monthlyEnabled ? parseInputToNum(d.monthly) : undefined;
@@ -599,8 +606,8 @@ export function BudgetLimitsModal({
                           )}
                         </div>
                         <div className="text-[10px] text-muted-foreground font-mono">
-                          Hoje: {hideValues ? '•••' : formatCurrency(spentDay)} • Sem:{' '}
-                          {hideValues ? '•••' : formatCurrency(spentWeek)} • Mês:{' '}
+                          {formatBudgetRangeLabel('daily', totals.bounds)}: {hideValues ? '•••' : formatCurrency(spentDay)} • Sem ({formatBudgetRangeLabel('weekly', totals.bounds)}):{' '}
+                          {hideValues ? '•••' : formatCurrency(spentWeek)} • Mês ({formatBudgetRangeLabel('monthly', totals.bounds)}):{' '}
                           {hideValues ? '•••' : formatCurrency(spentMonth)}
                         </div>
                       </div>

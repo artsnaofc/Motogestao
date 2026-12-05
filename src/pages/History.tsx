@@ -85,6 +85,7 @@ import {
 import {
   computeExpenseWindowTotals,
   getAllConfiguredBudgetStatuses,
+  resolveBudgetWindowOptionsForPeriod,
 } from '../lib/budgetUtils';
 import { BudgetLimitsModal } from '../components/BudgetLimitsModal';
 import { BudgetOverviewPanel, CategoryBudgetBadge } from '../components/BudgetProgressComponents';
@@ -477,16 +478,6 @@ export function History() {
     return () => window.removeEventListener('planning_data_synced', handleSync);
   }, []);
 
-  const expenseWindowTotals = useMemo(
-    () => computeExpenseWindowTotals(transactions, reserveTransactions),
-    [transactions, reserveTransactions]
-  );
-
-  const budgetSummaryMeta = useMemo(
-    () => getAllConfiguredBudgetStatuses(expenseBudgets, expenseWindowTotals),
-    [expenseBudgets, expenseWindowTotals]
-  );
-
   const allBudgetCategories = useMemo(() => {
     const set = new Set<string>([
       ...(settings?.operational_expense_categories || ['Combustível', 'Pedágio', 'Manutenção']),
@@ -526,6 +517,24 @@ export function History() {
     savedFilters?.filterStatus === 'scheduled_90'
   ));
   const [hideIgnored, setHideIgnored] = useState<boolean>(() => Boolean(savedFilters?.hideIgnored ?? false));
+
+  const expenseWindowTotals = useMemo(
+    () =>
+      computeExpenseWindowTotals(
+        transactions,
+        reserveTransactions,
+        resolveBudgetWindowOptionsForPeriod(globalPeriod, customDateRange, {
+          includeIgnored: !hideIgnored,
+          reserves,
+        })
+      ),
+    [transactions, reserveTransactions, globalPeriod, customDateRange, hideIgnored, reserves]
+  );
+
+  const budgetSummaryMeta = useMemo(
+    () => getAllConfiguredBudgetStatuses(expenseBudgets, expenseWindowTotals),
+    [expenseBudgets, expenseWindowTotals]
+  );
 
   // Source filters
   const [includeCash, setIncludeCash] = useState(savedFilters?.includeCash ?? true);
@@ -2719,8 +2728,8 @@ export function History() {
       label = 'Últimos 90 dias';
       stepUnit = 'days';
     } else if (globalPeriod === 'week') {
-      start = startOfWeek(now, { weekStartsOn: 0 });
-      end = endOfWeek(now, { weekStartsOn: 0 });
+      start = startOfWeek(now, { weekStartsOn: 1 });
+      end = endOfWeek(now, { weekStartsOn: 1 });
       label = 'Esta Semana';
       stepUnit = 'days';
     } else if (globalPeriod === 'month') {
@@ -2982,7 +2991,7 @@ export function History() {
       } else if (globalPeriod === 'last90Days') {
         return isWithinInterval(d, { start: startOfDay(subDays(now, 89)), end: endOfDay(now) });
       } else if (globalPeriod === 'week') {
-        return isWithinInterval(d, { start: startOfWeek(now, { weekStartsOn: 0 }), end: endOfWeek(now, { weekStartsOn: 0 }) });
+        return isWithinInterval(d, { start: startOfWeek(now, { weekStartsOn: 1 }), end: endOfWeek(now, { weekStartsOn: 1 }) });
       } else if (globalPeriod === 'month') {
         return isWithinInterval(d, { start: startOfMonth(now), end: endOfMonth(now) });
       } else if (globalPeriod === 'lastMonth') {

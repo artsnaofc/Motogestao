@@ -9,6 +9,7 @@ import {
 import {
   BudgetPeriodStatus,
   ExpenseWindowTotals,
+  formatBudgetRangeLabel,
   getAllConfiguredBudgetStatuses,
   getBudgetSeverityStyles,
   getCategoryBudgetStatuses,
@@ -45,7 +46,11 @@ export function CategoryBudgetBars({
           <div key={`${st.category}_${st.period}`} className="space-y-0.5">
             <div className="flex items-center justify-between gap-2 text-[9.5px] font-bold">
               <span className="text-muted-foreground truncate">
-                <strong className="text-foreground/85">{st.label}:</strong> {mask(st.spent)} / {mask(st.limit)}
+                <strong className="text-foreground/85">
+                  {st.label}
+                  {st.rangeLabel ? ` (${st.rangeLabel})` : ''}:
+                </strong>{' '}
+                {mask(st.spent)} / {mask(st.limit)}
                 {st.pending > 0 && (
                   <span className="text-amber-600 dark:text-amber-400 font-semibold">
                     {' '}
@@ -105,7 +110,7 @@ export function CategoryBudgetBadge({
   const titleText = statuses
     .map(
       s =>
-        `${s.label}: ${mask(s.spent)} / ${mask(s.limit)} (${s.pct.toFixed(0)}%) — ${
+        `${s.label}${s.rangeLabel ? ` (${s.rangeLabel})` : ''}: ${mask(s.spent)} / ${mask(s.limit)} (${s.pct.toFixed(0)}%) — ${
           s.remaining >= 0 ? `Restam ${mask(s.remaining)}` : `Excedido em ${mask(Math.abs(s.remaining))}`
         }`
     )
@@ -258,7 +263,9 @@ export function BudgetOverviewPanel({
             <p className="text-[10.5px] text-muted-foreground font-medium truncate">
               {summary.categoryEntries.length}{' '}
               {summary.categoryEntries.length === 1 ? 'categoria' : 'categorias'}
-              {summary.globalStatuses.length > 0 ? ' + Teto Geral' : ''} monitoradas
+              {summary.globalStatuses.length > 0 ? ' + Teto Geral' : ''} • Sem{' '}
+              {formatBudgetRangeLabel('weekly', totals.bounds)} • Mês{' '}
+              {formatBudgetRangeLabel('monthly', totals.bounds)}
             </p>
           </div>
           <ChevronDown
@@ -283,9 +290,9 @@ export function BudgetOverviewPanel({
           <div className="flex items-center gap-1 overflow-x-auto scrollbar-none">
             {[
               { id: 'all', label: 'Todos Períodos' },
-              { id: 'daily', label: 'Diário (Hoje)' },
-              { id: 'weekly', label: 'Semanal' },
-              { id: 'monthly', label: 'Mensal' },
+              { id: 'daily', label: `Diário (${formatBudgetRangeLabel('daily', totals.bounds)})` },
+              { id: 'weekly', label: `Semanal (${formatBudgetRangeLabel('weekly', totals.bounds)})` },
+              { id: 'monthly', label: `Mensal (${formatBudgetRangeLabel('monthly', totals.bounds)})` },
             ].map(tab => (
               <button
                 key={tab.id}

@@ -3095,8 +3095,12 @@ export function PlanningCalendar() {
   };
 
   const expenseWindowTotals = useMemo(
-    () => computeExpenseWindowTotals(transactions, reserveTransactions),
-    [transactions, reserveTransactions]
+    () =>
+      computeExpenseWindowTotals(transactions, reserveTransactions, {
+        referenceDateStr: selectedDayStr || todayStr,
+        reserves,
+      }),
+    [transactions, reserveTransactions, selectedDayStr, todayStr, reserves]
   );
 
   const allBudgetCategories = useMemo(() => {

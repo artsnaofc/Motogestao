@@ -247,8 +247,12 @@ export function AddTransaction() {
   }, [expenseCategories, registeredCards.length]);
 
   const expenseWindowTotals = useMemo(
-    () => computeExpenseWindowTotals(transactions, reserveTransactions, date),
-    [transactions, reserveTransactions, date]
+    () =>
+      computeExpenseWindowTotals(transactions, reserveTransactions, {
+        referenceDateStr: date,
+        reserves,
+      }),
+    [transactions, reserveTransactions, date, reserves]
   );
 
   const allBudgetCategories = useMemo(() => {
@@ -724,8 +728,8 @@ export function AddTransaction() {
       currentStart = startOfDay(now);
       currentEnd = endOfDay(now);
     } else if (globalPeriod === 'week') {
-      currentStart = startOfWeek(now, { weekStartsOn: 0 });
-      currentEnd = endOfWeek(now, { weekStartsOn: 0 });
+      currentStart = startOfWeek(now, { weekStartsOn: 1 });
+      currentEnd = endOfWeek(now, { weekStartsOn: 1 });
     } else if (globalPeriod === 'lastMonth') {
       const lastM = subMonths(now, 1);
       currentStart = startOfMonth(lastM);
