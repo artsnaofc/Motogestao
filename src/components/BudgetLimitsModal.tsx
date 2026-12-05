@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Dialog,
   DialogContent,
@@ -27,10 +27,16 @@ import {
 import { ExpenseWindowTotals, getBudgetSeverity, getBudgetSeverityStyles } from '../lib/budgetUtils';
 import { toast } from '@/lib/toast';
 
+type BudgetPeriodKey = 'daily' | 'weekly' | 'monthly';
+type BudgetEnabledKey = 'dailyEnabled' | 'weeklyEnabled' | 'monthlyEnabled';
+
 interface DraftRule {
   daily: string;
   weekly: string;
   monthly: string;
+  dailyEnabled: boolean;
+  weeklyEnabled: boolean;
+  monthlyEnabled: boolean;
 }
 
 interface BudgetLimitsModalProps {
@@ -48,7 +54,7 @@ interface BudgetLimitsModalProps {
 }
 
 function formatNumToInput(val?: number): string {
-  if (!val || val <= 0) return '';
+  if (!val || !isFinite(val) || val <= 0) return '';
   return Number(val.toFixed(2)).toString().replace('.', ',');
 }
 
@@ -69,6 +75,47 @@ function parseInputToNum(raw: string): number | undefined {
   return Math.round(num * 100) / 100;
 }
 
+function computeCrossValues(sourceField: BudgetPeriodKey, sourceValue: number) {
+  const dailyNum =
+    sourceField === 'daily'
+      ? sourceValue
+      : sourceField === 'weekly'
+        ? sourceValue / 7
+        : sourceValue / 30;
+  return {
+    daily: Math.round(dailyNum * 100) / 100,
+    weekly: Math.round(dailyNum * 7 * 100) / 100,
+    monthly: Math.round(dailyNum * 30 * 100) / 100,
+  };
+}
+
+function buildInitialDraftFromRule(rule?: CategoryBudgetRule): DraftRule {
+  const hasDaily = Boolean(rule?.daily && rule.daily > 0);
+  const hasWeekly = Boolean(rule?.weekly && rule.weekly > 0);
+  const hasMonthly = Boolean(rule?.monthly && rule.monthly > 0);
+  const hasAnySaved = hasDaily || hasWeekly || hasMonthly;
+
+  return {
+    daily: formatNumToInput(rule?.daily),
+    weekly: formatNumToInput(rule?.weekly),
+    monthly: formatNumToInput(rule?.monthly),
+    // Se já existe algum teto salvo na regra, respeita exatamente os períodos salvos;
+    // se não há nenhum teto salvo ainda, todos começam habilitados para digitação imediata.
+    dailyEnabled: hasAnySaved ? hasDaily : true,
+    weeklyEnabled: hasAnySaved ? hasWeekly : true,
+    monthlyEnabled: hasAnySaved ? hasMonthly : true,
+  };
+}
+
+const DEFAULT_EMPTY_DRAFT: DraftRule = {
+  daily: '',
+  weekly: '',
+  monthly: '',
+  dailyEnabled: true,
+  weeklyEnabled: true,
+  monthlyEnabled: true,
+};
+
 export function BudgetLimitsModal({
   open,
   onOpenChange,
@@ -85,6 +132,7 @@ export function BudgetLimitsModal({
   const [drafts, setDrafts] = useState<Record<string, DraftRule>>({});
   const [search, setSearch] = useState('');
   const [filterMode, setFilterMode] = useState<'all' | 'active' | 'op' | 'personal'>('all');
+  const wasOpenRef = useRef(false);
 
   const opSet = useMemo(
     () => new Set(operationalCategories.map(c => c.toLowerCase().trim())),
@@ -109,59 +157,118 @@ export function BudgetLimitsModal({
   }, [categories, budgets, focusCategory]);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      wasOpenRef.current = false;
+      return;
+    }
+    if (wasOpenRef.current) return;
+    wasOpenRef.current = true;
+
     const nextDrafts: Record<string, DraftRule> = {};
-    const globalRule = budgets[GLOBAL_EXPENSE_BUDGET_KEY] || {};
-    nextDrafts[GLOBAL_EXPENSE_BUDGET_KEY] = {
-      daily: formatNumToInput(globalRule.daily),
-      weekly: formatNumToInput(globalRule.weekly),
-      monthly: formatNumToInput(globalRule.monthly),
-    };
+    nextDrafts[GLOBAL_EXPENSE_BUDGET_KEY] = buildInitialDraftFromRule(budgets[GLOBAL_EXPENSE_BUDGET_KEY]);
     mergedCategories.forEach(cat => {
-      const rule = budgets[cat] || {};
-      nextDrafts[cat] = {
-        daily: formatNumToInput(rule.daily),
-        weekly: formatNumToInput(rule.weekly),
-        monthly: formatNumToInput(rule.monthly),
-      };
+      nextDrafts[cat] = buildInitialDraftFromRule(budgets[cat]);
     });
     setDrafts(nextDrafts);
     setSearch('');
     setFilterMode('all');
   }, [open, budgets, mergedCategories]);
 
-  const updateDraftField = (key: string, field: keyof DraftRule, value: string) => {
-    setDrafts(prev => ({
-      ...prev,
-      [key]: {
-        ...(prev[key] || { daily: '', weekly: '', monthly: '' }),
-        [field]: value,
-      },
-    }));
+  const handleValueChange = (key: string, field: BudgetPeriodKey, rawValue: string) => {
+    setDrafts(prev => {
+      const current = prev[key] || { ...DEFAULT_EMPTY_DRAFT };
+      const updated: DraftRule = {
+        ...current,
+        [field]: rawValue,
+      };
+
+      const numVal = parseInputToNum(rawValue);
+      if (numVal !== undefined && numVal > 0) {
+        const cross = computeCrossValues(field, numVal);
+        if (field !== 'daily') updated.daily = formatNumToInput(cross.daily);
+        if (field !== 'weekly') updated.weekly = formatNumToInput(cross.weekly);
+        if (field !== 'monthly') updated.monthly = formatNumToInput(cross.monthly);
+      } else if (!rawValue.trim()) {
+        updated.daily = '';
+        updated.weekly = '';
+        updated.monthly = '';
+      }
+
+      return {
+        ...prev,
+        [key]: updated,
+      };
+    });
+  };
+
+  const handleTogglePeriod = (key: string, enabledKey: BudgetEnabledKey, checked: boolean) => {
+    setDrafts(prev => {
+      const current = prev[key] || { ...DEFAULT_EMPTY_DRAFT };
+      const updated: DraftRule = {
+        ...current,
+        [enabledKey]: checked,
+      };
+
+      // Se ativou um período que estava vazio, preenche automaticamente a partir de outro campo preenchido
+      if (checked) {
+        const targetField: BudgetPeriodKey =
+          enabledKey === 'dailyEnabled'
+            ? 'daily'
+            : enabledKey === 'weeklyEnabled'
+              ? 'weekly'
+              : 'monthly';
+
+        if (!parseInputToNum(updated[targetField])) {
+          const refMonthly = parseInputToNum(updated.monthly);
+          const refWeekly = parseInputToNum(updated.weekly);
+          const refDaily = parseInputToNum(updated.daily);
+          if (refMonthly) {
+            updated[targetField] = formatNumToInput(computeCrossValues('monthly', refMonthly)[targetField]);
+          } else if (refWeekly) {
+            updated[targetField] = formatNumToInput(computeCrossValues('weekly', refWeekly)[targetField]);
+          } else if (refDaily) {
+            updated[targetField] = formatNumToInput(computeCrossValues('daily', refDaily)[targetField]);
+          }
+        }
+      }
+
+      return {
+        ...prev,
+        [key]: updated,
+      };
+    });
   };
 
   const clearCategoryDraft = (key: string) => {
     setDrafts(prev => ({
       ...prev,
-      [key]: { daily: '', weekly: '', monthly: '' },
+      [key]: { ...DEFAULT_EMPTY_DRAFT },
     }));
   };
 
-  const distributeMonthlyToPeriods = (key: string) => {
-    const current = drafts[key] || { daily: '', weekly: '', monthly: '' };
-    const monthly = parseInputToNum(current.monthly);
-    if (!monthly || monthly <= 0) {
-      toast.info('Informe primeiro um teto mensal para calcular os limites diário e semanal.');
+  const activateAndDistributeAll = (key: string) => {
+    const current = drafts[key] || { ...DEFAULT_EMPTY_DRAFT };
+    const mVal = parseInputToNum(current.monthly);
+    const wVal = parseInputToNum(current.weekly);
+    const dVal = parseInputToNum(current.daily);
+    const sourceField: BudgetPeriodKey | null = mVal ? 'monthly' : wVal ? 'weekly' : dVal ? 'daily' : null;
+    const sourceNum = mVal || wVal || dVal;
+
+    if (!sourceField || !sourceNum) {
+      toast.info('Informe primeiro um valor em diário, semanal ou mensal para calcular todos.');
       return;
     }
-    const weekly = Math.round((monthly / 4.33) * 100) / 100;
-    const daily = Math.round((monthly / 30) * 100) / 100;
+
+    const cross = computeCrossValues(sourceField, sourceNum);
     setDrafts(prev => ({
       ...prev,
       [key]: {
-        daily: formatNumToInput(daily),
-        weekly: formatNumToInput(weekly),
-        monthly: current.monthly,
+        daily: sourceField === 'daily' ? current.daily : formatNumToInput(cross.daily),
+        weekly: sourceField === 'weekly' ? current.weekly : formatNumToInput(cross.weekly),
+        monthly: sourceField === 'monthly' ? current.monthly : formatNumToInput(cross.monthly),
+        dailyEnabled: true,
+        weeklyEnabled: true,
+        monthlyEnabled: true,
       },
     }));
   };
@@ -186,7 +293,11 @@ export function BudgetLimitsModal({
       if (filterMode === 'active') {
         const d = drafts[cat];
         if (!d) return false;
-        const hasAny = Boolean(parseInputToNum(d.daily) || parseInputToNum(d.weekly) || parseInputToNum(d.monthly));
+        const hasAny = Boolean(
+          (d.dailyEnabled && parseInputToNum(d.daily)) ||
+            (d.weeklyEnabled && parseInputToNum(d.weekly)) ||
+            (d.monthlyEnabled && parseInputToNum(d.monthly))
+        );
         if (!hasAny) return false;
       }
       return true;
@@ -196,9 +307,9 @@ export function BudgetLimitsModal({
   const activeLimitsCount = useMemo(() => {
     let count = 0;
     Object.values(drafts).forEach(d => {
-      if (parseInputToNum(d.daily)) count++;
-      if (parseInputToNum(d.weekly)) count++;
-      if (parseInputToNum(d.monthly)) count++;
+      if (d.dailyEnabled && parseInputToNum(d.daily)) count++;
+      if (d.weeklyEnabled && parseInputToNum(d.weekly)) count++;
+      if (d.monthlyEnabled && parseInputToNum(d.monthly)) count++;
     });
     return count;
   }, [drafts]);
@@ -207,9 +318,9 @@ export function BudgetLimitsModal({
     const next: ExpenseBudgetsMap = {};
     Object.entries(drafts).forEach(([cat, d]) => {
       const rule: CategoryBudgetRule = {};
-      const daily = parseInputToNum(d.daily);
-      const weekly = parseInputToNum(d.weekly);
-      const monthly = parseInputToNum(d.monthly);
+      const daily = d.dailyEnabled ? parseInputToNum(d.daily) : undefined;
+      const weekly = d.weeklyEnabled ? parseInputToNum(d.weekly) : undefined;
+      const monthly = d.monthlyEnabled ? parseInputToNum(d.monthly) : undefined;
       if (daily) rule.daily = daily;
       if (weekly) rule.weekly = weekly;
       if (monthly) rule.monthly = monthly;
@@ -224,12 +335,91 @@ export function BudgetLimitsModal({
     toast.success('Tetos de despesas (diário, semanal e mensal) salvos!');
   };
 
+  const renderPeriodInputs = (key: string, d: DraftRule, isGlobal = false) => {
+    const periods: Array<{
+      field: BudgetPeriodKey;
+      enabledKey: BudgetEnabledKey;
+      label: string;
+      icon: typeof CalendarDays;
+    }> = [
+      { field: 'daily', enabledKey: 'dailyEnabled', label: 'Diário', icon: CalendarDays },
+      { field: 'weekly', enabledKey: 'weeklyEnabled', label: 'Semanal', icon: CalendarRange },
+      { field: 'monthly', enabledKey: 'monthlyEnabled', label: 'Mensal', icon: Calendar },
+    ];
+
+    return (
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+        {periods.map(({ field, enabledKey, label, icon: PeriodIcon }) => {
+          const isEnabled = Boolean(d[enabledKey]);
+          return (
+            <div
+              key={field}
+              className={`space-y-1.5 p-2 rounded-xl border transition-colors ${
+                isEnabled
+                  ? isGlobal
+                    ? 'bg-card border-primary/25'
+                    : 'bg-card border-border/75'
+                  : 'bg-muted/30 border-border/40 opacity-65'
+              }`}
+            >
+              <div className="flex items-center justify-between gap-1.5">
+                <label className="flex items-center gap-1.5 cursor-pointer select-none min-w-0">
+                  <input
+                    type="checkbox"
+                    checked={isEnabled}
+                    onChange={(e) => handleTogglePeriod(key, enabledKey, e.target.checked)}
+                    className="w-3.5 h-3.5 rounded border-border text-primary focus:ring-primary cursor-pointer accent-primary shrink-0"
+                  />
+                  <span className="text-[9.5px] font-extrabold uppercase tracking-wider text-muted-foreground flex items-center gap-1 truncate">
+                    <PeriodIcon className="w-3 h-3 text-primary/80 shrink-0" />
+                    <span>{label}</span>
+                  </span>
+                </label>
+                <span
+                  className={`text-[9px] font-bold px-1.5 py-0.2 rounded border shrink-0 ${
+                    isEnabled
+                      ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20'
+                      : 'bg-muted text-muted-foreground border-border/60'
+                  }`}
+                >
+                  {isEnabled ? 'Ativo' : 'Off'}
+                </span>
+              </div>
+
+              <div className="relative">
+                <span className="absolute inset-y-0 left-2 flex items-center text-[10px] font-bold text-muted-foreground pointer-events-none">
+                  R$
+                </span>
+                <Input
+                  type="text"
+                  inputMode="decimal"
+                  placeholder={isEnabled ? 'Sem teto' : 'Desativado'}
+                  disabled={!isEnabled}
+                  value={d[field]}
+                  onChange={(e) => handleValueChange(key, field, e.target.value)}
+                  className={`h-8 pl-7 pr-2 text-xs font-mono text-right bg-background/80 border-border/75 rounded-lg disabled:cursor-not-allowed ${
+                    !isEnabled ? 'line-through text-muted-foreground' : ''
+                  }`}
+                />
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    );
+  };
+
   const renderGlobalRow = () => {
-    const d = drafts[GLOBAL_EXPENSE_BUDGET_KEY] || { daily: '', weekly: '', monthly: '' };
-    const dailyLim = parseInputToNum(d.daily);
-    const weeklyLim = parseInputToNum(d.weekly);
-    const monthlyLim = parseInputToNum(d.monthly);
-    const hasAny = Boolean(dailyLim || weeklyLim || monthlyLim);
+    const d = drafts[GLOBAL_EXPENSE_BUDGET_KEY] || { ...DEFAULT_EMPTY_DRAFT };
+    const dailyLim = d.dailyEnabled ? parseInputToNum(d.daily) : undefined;
+    const weeklyLim = d.weeklyEnabled ? parseInputToNum(d.weekly) : undefined;
+    const monthlyLim = d.monthlyEnabled ? parseInputToNum(d.monthly) : undefined;
+    const hasAnyActive = Boolean(dailyLim || weeklyLim || monthlyLim);
+    const hasAnyInput = Boolean(
+      parseInputToNum(d.daily) || parseInputToNum(d.weekly) || parseInputToNum(d.monthly)
+    );
+    const hasDisabledWithValue =
+      (!d.dailyEnabled || !d.weeklyEnabled || !d.monthlyEnabled) && hasAnyInput;
 
     const worstPct = Math.max(
       dailyLim ? (totals.totalDaily / dailyLim) * 100 : 0,
@@ -247,7 +437,7 @@ export function BudgetLimitsModal({
               <span className="text-xs font-black text-foreground">
                 Teto Geral de Despesas (Todas as Categorias)
               </span>
-              {hasAny && (
+              {hasAnyActive && (
                 <span className={`text-[9px] font-black px-1.5 py-0.5 rounded-md border ${styles.badge}`}>
                   Ativo
                 </span>
@@ -259,19 +449,19 @@ export function BudgetLimitsModal({
               {hideValues ? '•••' : formatCurrency(totals.totalMonthly)}
             </p>
           </div>
-          <div className="flex items-center gap-1.5">
-            {parseInputToNum(d.monthly) && (
+          <div className="flex items-center gap-2">
+            {hasDisabledWithValue && (
               <button
                 type="button"
-                onClick={() => distributeMonthlyToPeriods(GLOBAL_EXPENSE_BUDGET_KEY)}
+                onClick={() => activateAndDistributeAll(GLOBAL_EXPENSE_BUDGET_KEY)}
                 className="text-[10px] font-bold text-primary hover:underline inline-flex items-center gap-1 cursor-pointer"
-                title="Calcular diário e semanal a partir do mensal"
+                title="Ativar e preencher os 3 períodos proporcionalmente"
               >
                 <Sparkles className="w-3 h-3" />
-                <span>Sugerir Dia/Sem</span>
+                <span>Ativar os 3</span>
               </button>
             )}
-            {hasAny && (
+            {hasAnyInput && (
               <button
                 type="button"
                 onClick={() => clearCategoryDraft(GLOBAL_EXPENSE_BUDGET_KEY)}
@@ -284,33 +474,7 @@ export function BudgetLimitsModal({
           </div>
         </div>
 
-        <div className="grid grid-cols-3 gap-2">
-          {([
-            { key: 'daily', label: 'Diário', icon: CalendarDays },
-            { key: 'weekly', label: 'Semanal', icon: CalendarRange },
-            { key: 'monthly', label: 'Mensal', icon: Calendar },
-          ] as const).map(({ key, label, icon: PeriodIcon }) => (
-            <div key={key} className="space-y-1">
-              <label className="text-[9.5px] font-extrabold uppercase tracking-wider text-muted-foreground flex items-center gap-1">
-                <PeriodIcon className="w-3 h-3 text-primary/80" />
-                <span>{label}</span>
-              </label>
-              <div className="relative">
-                <span className="absolute inset-y-0 left-2 flex items-center text-[10px] font-bold text-muted-foreground pointer-events-none">
-                  R$
-                </span>
-                <Input
-                  type="text"
-                  inputMode="decimal"
-                  placeholder="Sem teto"
-                  value={d[key]}
-                  onChange={(e) => updateDraftField(GLOBAL_EXPENSE_BUDGET_KEY, key, e.target.value)}
-                  className="h-8 pl-7 pr-2 text-xs font-mono text-right bg-card border-border/80 rounded-lg"
-                />
-              </div>
-            </div>
-          ))}
-        </div>
+        {renderPeriodInputs(GLOBAL_EXPENSE_BUDGET_KEY, d, true)}
       </div>
     );
   };
@@ -329,7 +493,7 @@ export function BudgetLimitsModal({
             </span>
           </div>
           <DialogDescription className="text-xs font-medium text-muted-foreground">
-            Defina tetos opcionais por dia, semana (seg–dom) ou mês para cada categoria e para o total geral. Deixe em branco para não limitar.
+            Ao definir qualquer campo (diário, semanal ou mensal), os outros dois são calculados automaticamente. Use os checkboxes para ativar ou desativar cada período.
           </DialogDescription>
         </DialogHeader>
 
@@ -388,14 +552,19 @@ export function BudgetLimitsModal({
           ) : (
             <div className="space-y-2.5">
               {filteredCategories.map(cat => {
-                const d = drafts[cat] || { daily: '', weekly: '', monthly: '' };
+                const d = drafts[cat] || { ...DEFAULT_EMPTY_DRAFT };
                 const spentDay = totals.daily[cat] || 0;
                 const spentWeek = totals.weekly[cat] || 0;
                 const spentMonth = totals.monthly[cat] || 0;
-                const dailyLim = parseInputToNum(d.daily);
-                const weeklyLim = parseInputToNum(d.weekly);
-                const monthlyLim = parseInputToNum(d.monthly);
-                const hasAny = Boolean(dailyLim || weeklyLim || monthlyLim);
+                const dailyLim = d.dailyEnabled ? parseInputToNum(d.daily) : undefined;
+                const weeklyLim = d.weeklyEnabled ? parseInputToNum(d.weekly) : undefined;
+                const monthlyLim = d.monthlyEnabled ? parseInputToNum(d.monthly) : undefined;
+                const hasAnyActive = Boolean(dailyLim || weeklyLim || monthlyLim);
+                const hasAnyInput = Boolean(
+                  parseInputToNum(d.daily) || parseInputToNum(d.weekly) || parseInputToNum(d.monthly)
+                );
+                const hasDisabledWithValue =
+                  (!d.dailyEnabled || !d.weeklyEnabled || !d.monthlyEnabled) && hasAnyInput;
                 const isOp = isOpCat(cat);
                 const isFocused = Boolean(focusCategory && cat === focusCategory);
 
@@ -405,7 +574,7 @@ export function BudgetLimitsModal({
                     className={`rounded-xl border p-3 space-y-2 transition-colors ${
                       isFocused
                         ? 'border-primary bg-primary/[0.05] ring-1 ring-primary/30'
-                        : hasAny
+                        : hasAnyActive
                           ? 'border-border/80 bg-muted/25'
                           : 'border-border/50 bg-muted/10'
                     }`}
@@ -437,18 +606,18 @@ export function BudgetLimitsModal({
                       </div>
 
                       <div className="flex items-center gap-2 shrink-0">
-                        {monthlyLim && (
+                        {hasDisabledWithValue && (
                           <button
                             type="button"
-                            onClick={() => distributeMonthlyToPeriods(cat)}
+                            onClick={() => activateAndDistributeAll(cat)}
                             className="text-[10px] font-bold text-primary hover:underline inline-flex items-center gap-1 cursor-pointer"
-                            title="Sugerir teto diário e semanal proporcional ao teto mensal"
+                            title="Ativar e preencher os 3 períodos proporcionalmente"
                           >
                             <Sparkles className="w-3 h-3" />
-                            <span>Sugerir Dia/Sem</span>
+                            <span>Ativar os 3</span>
                           </button>
                         )}
-                        {hasAny && (
+                        {hasAnyInput && (
                           <button
                             type="button"
                             onClick={() => clearCategoryDraft(cat)}
@@ -461,32 +630,7 @@ export function BudgetLimitsModal({
                       </div>
                     </div>
 
-                    <div className="grid grid-cols-3 gap-2">
-                      {([
-                        { key: 'daily', label: 'Diário' },
-                        { key: 'weekly', label: 'Semanal' },
-                        { key: 'monthly', label: 'Mensal' },
-                      ] as const).map(({ key, label }) => (
-                        <div key={key} className="space-y-1">
-                          <label className="text-[9.5px] font-bold uppercase tracking-wider text-muted-foreground block">
-                            {label}
-                          </label>
-                          <div className="relative">
-                            <span className="absolute inset-y-0 left-2 flex items-center text-[10px] font-bold text-muted-foreground pointer-events-none">
-                              R$
-                            </span>
-                            <Input
-                              type="text"
-                              inputMode="decimal"
-                              placeholder="Sem teto"
-                              value={d[key]}
-                              onChange={(e) => updateDraftField(cat, key, e.target.value)}
-                              className="h-8 pl-7 pr-2 text-xs font-mono text-right bg-card border-border/70 rounded-lg"
-                            />
-                          </div>
-                        </div>
-                      ))}
-                    </div>
+                    {renderPeriodInputs(cat, d, false)}
                   </div>
                 );
               })}
@@ -496,7 +640,7 @@ export function BudgetLimitsModal({
 
         <div className="p-4 border-t border-border/40 flex items-center justify-between gap-2 shrink-0 bg-muted/10">
           <span className="text-[10.5px] text-muted-foreground font-medium hidden sm:inline">
-            Alertas automáticos ativam em 80% e 100% do limite.
+            Alertas automáticos ativam em 80% e 100% do limite ativo.
           </span>
           <div className="flex items-center gap-2 ml-auto">
             <Button type="button" variant="outline" size="sm" onClick={() => onOpenChange(false)}>
