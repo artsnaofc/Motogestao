@@ -73,6 +73,7 @@ import {
   eachDayOfInterval,
   addMonths,
   subMonths,
+  addDays,
   isSameMonth,
 } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
@@ -82,6 +83,8 @@ import {
   Plus,
   ChevronLeft,
   ChevronRight,
+  ChevronDown,
+  ChevronUp,
   CheckCircle2,
   Clock,
   AlertTriangle,
@@ -111,35 +114,36 @@ import {
   ArrowRight,
   X,
   PiggyBank,
+  Download,
+  ClipboardCopy,
+  FileSearch,
+  CalendarDays,
 } from 'lucide-react';
-
-interface NormalizedPlannedItem {
-  id: string;
-  kind: 'expense' | 'income';
-  dateStr: string;
-  timeStr?: string | null;
-  monthKey: string;
-  amount: number;
-  category: string;
-  description: string;
-  paymentStatus: 'paid' | 'pending';
-  isCard: boolean;
-  cardId: string | null;
-  isReserveTx: boolean;
-  recurrenceGroupId?: string | null;
-  installmentNumber?: number | null;
-  installmentTotal?: number | null;
-  rawTx: any;
-  isProjectedRecurring?: boolean;
-  projectedFromItem?: NormalizedPlannedItem;
-}
-
-type MainViewMode = 'calendar' | 'list' | 'installments';
-type RightPanelTab = 'day' | 'pending' | 'categories';
-type KindFilter = 'all' | 'cards' | 'bills' | 'incomes';
-type StatusFilter = 'all' | 'pending' | 'overdue' | 'paid';
-type PendingScopeFilter = 'all' | 'overdue' | 'current_month' | 'future';
-type CardInvoiceTarget = 'auto' | 'viewed_month' | 'next_month';
+import {
+  NormalizedPlannedItem,
+  MainViewMode,
+  RightPanelTab,
+  KindFilter,
+  StatusFilter,
+  PendingScopeFilter,
+  CardInvoiceTarget,
+} from '../types/planningCalendar';
+import {
+  computeDailyCashflowProjection,
+  getUrgentPlannedItems,
+  isItemInstallment,
+  formatShortCurrency,
+  exportMonthBillsCSV,
+  buildMonthSummaryText,
+} from '../lib/planningCalendarUtils';
+import {
+  RescheduleModal,
+  RescheduleTarget,
+  RescheduleChoice,
+  computeRescheduledDate,
+} from '../components/planning/RescheduleModal';
+import { CardInvoiceModal } from '../components/planning/CardInvoiceModal';
+import { WeeklyPlanningView } from '../components/planning/WeeklyPlanningView';
 
 export function PlanningCalendar() {
   const {
@@ -168,6 +172,12 @@ export function PlanningCalendar() {
   const [mainView, setMainView] = useState<MainViewMode>('calendar');
   const [rightPanelTab, setRightPanelTab] = useState<RightPanelTab>('day');
   const [showSpotPaidExpenses, setShowSpotPaidExpenses] = useState<boolean>(false);
+  const [cardsExpanded, setCardsExpanded] = useState<boolean>(true);
+  const [showCashflowChart, setShowCashflowChart] = useState<boolean>(false);
+  const [dismissedUrgentBanner, setDismissedUrgentBanner] = useState<boolean>(false);
+  const [showPreciseCalendarValues, setShowPreciseCalendarValues] = useState<boolean>(false);
+  const [invoiceInspectCard, setInvoiceInspectCard] = useState<CreditCardConfig | null>(null);
+  const [mobileDayDrawerOpen, setMobileDayDrawerOpen] = useState<boolean>(false);
 
   // Filters & Search
   const [filterCardId, setFilterCardId] = useState<string>('all');
@@ -264,12 +274,8 @@ export function PlanningCalendar() {
   const [payConfirmReserveId, setPayConfirmReserveId] = useState<string>('__cash__');
   const [confirmingPay, setConfirmingPay] = useState(false);
 
-  // Confirm Shift to Next Invoice / Next Month Dialog
-  const [shiftConfirmTarget, setShiftConfirmTarget] = useState<
-    | { mode: 'single'; item: NormalizedPlannedItem; deltaMonths: number }
-    | { mode: 'batch'; items: NormalizedPlannedItem[]; deltaMonths: number }
-    | null
-  >(null);
+  // Confirm Shift / Reschedule Dialog
+  const [shiftConfirmTarget, setShiftConfirmTarget] = useState<RescheduleTarget>(null);
   const [confirmingShift, setConfirmingShift] = useState(false);
 
   // Confirm Duplicate to Next Invoice / Next Month Dialog
@@ -702,6 +708,7 @@ export function PlanningCalendar() {
 
   const filteredItems = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
+    const next7CutoffStr = format(addDays(new Date(todayStr + 'T12:00:00'), 7), 'yyyy-MM-dd');
     return calendarPlannedItems.filter(item => {
       if (filterCardId === 'no_card' && item.isCard) return false;
       if (filterCardId !== 'all' && filterCardId !== 'no_card' && item.cardId !== filterCardId) {
@@ -717,6 +724,15 @@ export function PlanningCalendar() {
       if (
         statusFilter === 'overdue' &&
         (item.isProjectedRecurring || !(item.paymentStatus === 'pending' && item.dateStr < todayStr))
+      ) {
+        return false;
+      }
+      if (
+        statusFilter === 'next7' &&
+        (item.isProjectedRecurring ||
+          item.paymentStatus !== 'pending' ||
+          item.dateStr < todayStr ||
+          item.dateStr > next7CutoffStr)
       ) {
         return false;
       }
@@ -796,6 +812,24 @@ export function PlanningCalendar() {
       projectedCount,
     };
   }, [calendarPlannedItems, currentMonthKey, filterCardId, bancaLivre]);
+
+  const cashflowScopeItems = useMemo(() => {
+    return calendarPlannedItems.filter(item => {
+      if (filterCardId === 'no_card') return !item.isCard;
+      if (filterCardId !== 'all') return item.cardId === filterCardId;
+      return true;
+    });
+  }, [calendarPlannedItems, filterCardId]);
+
+  const dailyCashflow = useMemo(
+    () => computeDailyCashflowProjection(cashflowScopeItems, currentMonth, bancaLivre, todayStr),
+    [cashflowScopeItems, currentMonth, bancaLivre, todayStr]
+  );
+
+  const urgentItems = useMemo(
+    () => getUrgentPlannedItems(plannedItems, todayStr, 3),
+    [plannedItems, todayStr]
+  );
 
   // Global Pending Summary (Only REAL generated obligations across all months, never virtual provisions)
   const globalPendingExpenseItems = useMemo(() => {
@@ -979,6 +1013,44 @@ export function PlanningCalendar() {
         return da.localeCompare(db);
       });
   }, [plannedItems, filterCardId]);
+
+  const splitInstallments = useMemo(() => {
+    const fixedInstallments: typeof installmentGroups = [];
+    const autoSubscriptions: typeof installmentGroups = [];
+    let fixedMonthlyCommitment = 0;
+    let totalInstallmentsRemaining = 0;
+
+    installmentGroups.forEach(group => {
+      const hasAutoRenew = group.items.some(i => isAutoRenewRecurring(i.rawTx));
+      const hasInstallmentShape = group.items.some(i => isItemInstallment(i));
+      if (hasAutoRenew && !hasInstallmentShape) {
+        autoSubscriptions.push(group);
+        const refItem = group.nextPendingItem || group.items[0];
+        if (refItem && refItem.kind === 'expense') {
+          const freq = (refItem.rawTx?.recurrence_frequency as RecurrenceFrequency) || 'monthly';
+          if (freq === 'weekly') fixedMonthlyCommitment += refItem.amount * 4.33;
+          else if (freq === 'biweekly') fixedMonthlyCommitment += refItem.amount * 2.16;
+          else if (freq === 'bimonthly') fixedMonthlyCommitment += refItem.amount / 2;
+          else if (freq === 'quarterly') fixedMonthlyCommitment += refItem.amount / 3;
+          else if (freq === 'semiannual') fixedMonthlyCommitment += refItem.amount / 6;
+          else if (freq === 'yearly') fixedMonthlyCommitment += refItem.amount / 12;
+          else fixedMonthlyCommitment += refItem.amount;
+        }
+      } else {
+        fixedInstallments.push(group);
+        if (group.kind === 'expense') {
+          totalInstallmentsRemaining += group.remainingAmount;
+        }
+      }
+    });
+
+    return {
+      fixedInstallments,
+      autoSubscriptions,
+      fixedMonthlyCommitment,
+      totalInstallmentsRemaining,
+    };
+  }, [installmentGroups]);
 
   // Month Expense Breakdown by Category (vs Budgets)
   const monthCategoryBreakdown = useMemo(() => {
@@ -1988,27 +2060,45 @@ export function PlanningCalendar() {
     }
   };
 
-  const handleConfirmShiftTarget = async () => {
+  const handleConfirmReschedule = async (choice: RescheduleChoice) => {
     if (!shiftConfirmTarget || confirmingShift) return;
     setConfirmingShift(true);
     try {
-      if (shiftConfirmTarget.mode === 'single') {
-        await handleShiftItemMonth(shiftConfirmTarget.item, shiftConfirmTarget.deltaMonths);
-      } else {
-        for (const item of shiftConfirmTarget.items) {
-          const nextDate = calculateNextOccurrence(item.dateStr, 'monthly', shiftConfirmTarget.deltaMonths);
-          if (item.isReserveTx) {
-            await updateReserveTransaction(item.id, { date: nextDate, due_date: nextDate });
-          } else {
-            await updateTransaction(item.id, { date: nextDate, due_date: nextDate }, { silent: true });
-          }
+      const targets =
+        shiftConfirmTarget.mode === 'single' ? [shiftConfirmTarget.item] : shiftConfirmTarget.items;
+
+      for (const item of targets) {
+        const nextDate = computeRescheduledDate(item.dateStr, choice);
+        if (item.isReserveTx) {
+          await updateReserveTransaction(
+            item.id,
+            { date: nextDate, due_date: nextDate },
+            { silent: true }
+          );
+        } else {
+          await updateTransaction(
+            item.id,
+            { date: nextDate, due_date: nextDate },
+            { silent: true }
+          );
         }
+      }
+
+      if (shiftConfirmTarget.mode === 'single') {
+        const nextDate = computeRescheduledDate(shiftConfirmTarget.item.dateStr, choice);
+        const label = format(new Date(nextDate + 'T12:00:00'), 'dd/MM/yyyy');
+        toast.success(
+          shiftConfirmTarget.item.isCard
+            ? `Reagendado para ${format(new Date(nextDate + 'T12:00:00'), 'MMM/yyyy', { locale: ptBR })} (${label})!`
+            : `Vencimento alterado para ${label}!`
+        );
+      } else {
         setSelectedBatchIds([]);
-        toast.success(`${shiftConfirmTarget.items.length} lançamento(s) enviado(s) para o próximo mês!`);
+        toast.success(`${targets.length} lançamento(s) reagendado(s) com sucesso!`);
       }
       setShiftConfirmTarget(null);
     } catch {
-      toast.error('Erro ao transferir lançamento(s).');
+      toast.error('Erro ao reagendar lançamento(s).');
     } finally {
       setConfirmingShift(false);
     }
@@ -3150,8 +3240,430 @@ export function PlanningCalendar() {
     return Math.min(100, Math.round((available / monthSummary.totalPending) * 100));
   }, [bancaLivre, monthSummary.incomesPending, monthSummary.totalPending]);
 
+  const handleCopyMonthSummary = async () => {
+    try {
+      const text = buildMonthSummaryText(monthItems, currentMonth, monthSummary, cardLookup);
+      await navigator.clipboard.writeText(text);
+      toast.success('Resumo do mês copiado para a área de transferência!');
+    } catch {
+      toast.error('Não foi possível copiar o resumo automaticamente.');
+    }
+  };
+
+  const isQuickPresetAll =
+    kindFilter === 'all' && statusFilter === 'all' && filterCardId === 'all';
+
+  const renderDayInspectorContent = () => (
+    <>
+      {selectedDayItems.length === 0 ? (
+        <div className="py-10 text-center space-y-2.5">
+          <Sparkles className="w-8 h-8 text-muted-foreground/40 mx-auto" />
+          <p className="text-xs font-bold text-muted-foreground">
+            Nenhuma conta, receita ou fatura nesta data.
+          </p>
+          <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => handleOpenNewEntry('card', selectedDayStr)}
+              className="h-8 rounded-xl text-[11px] font-bold cursor-pointer"
+            >
+              + Cartão
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => handleOpenNewEntry('bill', selectedDayStr)}
+              className="h-8 rounded-xl text-[11px] font-bold cursor-pointer"
+            >
+              + Conta
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => handleOpenNewEntry('income', selectedDayStr)}
+              className="h-8 rounded-xl text-[11px] font-bold cursor-pointer"
+            >
+              + Receita
+            </Button>
+          </div>
+        </div>
+      ) : (
+        <div className="space-y-3">
+          {/* Resumo Financeiro do Dia Selecionado */}
+          <div
+            className={`rounded-xl border p-3 space-y-2 ${
+              selectedDaySummary.allSettled
+                ? 'border-sky-500/35 bg-sky-500/[0.05]'
+                : selectedDaySummary.overdueCount > 0
+                  ? 'border-rose-500/35 bg-rose-500/[0.05]'
+                  : 'border-border/70 bg-muted/20'
+            }`}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span
+                className={`inline-flex items-center gap-1.5 text-[10.5px] font-extrabold uppercase tracking-wider ${
+                  selectedDaySummary.allSettled
+                    ? 'text-sky-600 dark:text-sky-400'
+                    : selectedDaySummary.overdueCount > 0
+                      ? 'text-rose-600 dark:text-rose-400'
+                      : selectedDaySummary.realPendingCount === 0 && selectedDaySummary.projectedCount > 0
+                        ? 'text-violet-600 dark:text-violet-400'
+                        : 'text-amber-600 dark:text-amber-400'
+                }`}
+              >
+                {selectedDaySummary.allSettled ? (
+                  <>
+                    <CheckCircle2 className="w-3.5 h-3.5" /> Tudo quitado no dia
+                  </>
+                ) : selectedDaySummary.overdueCount > 0 ? (
+                  <>
+                    <AlertTriangle className="w-3.5 h-3.5" /> {selectedDaySummary.realPendingCount} pendência(s) em atraso
+                  </>
+                ) : selectedDaySummary.realPendingCount === 0 && selectedDaySummary.projectedCount > 0 ? (
+                  <>
+                    <Repeat className="w-3.5 h-3.5" /> {selectedDaySummary.projectedCount} provisão(ões) recorrente(s)
+                  </>
+                ) : (
+                  <>
+                    <Clock className="w-3.5 h-3.5" /> {selectedDaySummary.realPendingCount} de {selectedDayItems.length - selectedDaySummary.projectedCount} pendente(s)
+                    {selectedDaySummary.projectedCount > 0 ? ` + ${selectedDaySummary.projectedCount} prov.` : ''}
+                  </>
+                )}
+              </span>
+              <span className="text-[10px] font-bold text-muted-foreground tabular-nums">
+                {selectedDayItems.length} {selectedDayItems.length === 1 ? 'lançamento' : 'lançamentos'}
+              </span>
+            </div>
+
+            <div className="flex flex-wrap items-end justify-between gap-3 pt-1 border-t border-border/40">
+              {selectedDaySummary.totalExpenses > 0 && (
+                <div>
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground block">
+                    Total Saídas do Dia
+                  </span>
+                  <span className="text-base font-black font-mono tabular-nums text-rose-600 dark:text-rose-400">
+                    -{formatCurrency(selectedDaySummary.totalExpenses)}
+                  </span>
+                </div>
+              )}
+
+              {selectedDaySummary.totalIncomes > 0 && (
+                <div>
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground block">
+                    Total Entradas
+                  </span>
+                  <span className="text-base font-black font-mono tabular-nums text-emerald-600 dark:text-emerald-400">
+                    +{formatCurrency(selectedDaySummary.totalIncomes)}
+                  </span>
+                </div>
+              )}
+
+              <div className="text-right ml-auto space-y-0.5 text-[10.5px] font-bold tabular-nums">
+                {selectedDaySummary.paidExpenses > 0 && (
+                  <p className="text-slate-600 dark:text-slate-300 font-mono">
+                    Quitado: -{formatCurrency(selectedDaySummary.paidExpenses)}
+                  </p>
+                )}
+                {selectedDaySummary.pendingExpenses > 0 && (
+                  <p className="text-amber-600 dark:text-amber-400 font-mono">
+                    A pagar: -{formatCurrency(selectedDaySummary.pendingExpenses)}
+                  </p>
+                )}
+                {dailyCashflow.balanceByDate[selectedDayStr] && (
+                  <p
+                    className={`font-mono font-black ${
+                      dailyCashflow.balanceByDate[selectedDayStr].closing >= 0
+                        ? 'text-indigo-600 dark:text-indigo-400'
+                        : 'text-rose-600 dark:text-rose-400'
+                    }`}
+                  >
+                    Caixa fim do dia: {formatCurrency(dailyCashflow.balanceByDate[selectedDayStr].closing)}
+                  </p>
+                )}
+              </div>
+            </div>
+          </div>
+
+          {selectedDayPendingExpenses.length > 1 && (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={handleSettleDayPending}
+              className="w-full h-8 rounded-xl text-[11px] font-extrabold border-emerald-500/35 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/20 cursor-pointer"
+            >
+              <CheckCircle2 className="w-3.5 h-3.5 mr-1.5" />
+              Quitar Todas do Dia ({formatCurrency(selectedDayPendingExpenses.reduce((s, i) => s + i.amount, 0))})
+            </Button>
+          )}
+
+          {/* Lista Refinada dos Lançamentos do Dia */}
+          <div className="rounded-xl border border-border/70 bg-card divide-y divide-border/50 max-h-[390px] overflow-y-auto custom-scrollbar">
+            {selectedDayItems.map(item => {
+              const cardObj = getCardById(item.cardId);
+              const isProjected = Boolean(item.isProjectedRecurring);
+              const isOverdue =
+                !isProjected &&
+                item.kind === 'expense' &&
+                item.paymentStatus === 'pending' &&
+                item.dateStr < todayStr;
+              const isPaid = !isProjected && item.paymentStatus === 'paid';
+              const stripeClass = isProjected
+                ? 'border-l-violet-500 bg-violet-500/[0.05]'
+                : item.kind === 'income'
+                  ? 'border-l-emerald-500 bg-emerald-500/[0.04]'
+                  : isPaid
+                    ? 'border-l-slate-400 dark:border-l-slate-500'
+                    : isOverdue
+                      ? 'border-l-rose-500 bg-rose-500/[0.04]'
+                      : 'border-l-amber-500';
+
+              return (
+                <div
+                  key={item.id}
+                  className={`p-3 border-l-[3px] transition-colors hover:bg-muted/20 ${stripeClass}`}
+                >
+                  <div className="flex items-start justify-between gap-2.5">
+                    <div className="min-w-0 flex-1 space-y-0.5">
+                      <div className="flex items-center gap-1.5 flex-wrap text-[10px]">
+                        {isProjected && (
+                          <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded border border-dashed border-violet-500/50 bg-violet-500/15 text-violet-700 dark:text-violet-300 font-black text-[9px]">
+                            ⏳ Provisão Recorrente
+                          </span>
+                        )}
+                        <span
+                          className={`font-extrabold ${
+                            item.kind === 'income'
+                              ? 'text-emerald-700 dark:text-emerald-300'
+                              : 'text-rose-700 dark:text-rose-300'
+                          }`}
+                        >
+                          {item.kind === 'income' ? '↑ Receita' : '↓ Despesa'}
+                        </span>
+                        {cardObj && (
+                          <span className="inline-flex items-center gap-1 font-extrabold text-foreground">
+                            <span
+                              className="w-2 h-2 rounded-full shrink-0"
+                              style={{ backgroundColor: cardObj.color }}
+                            />
+                            <span>{cardObj.name}</span>
+                          </span>
+                        )}
+                        {item.isReserveTx && (
+                          <span className="text-amber-700 dark:text-amber-300 font-extrabold">
+                            · 🐷 {reserveLookup[item.rawTx?.reserve_id]?.name || 'Reserva'}
+                          </span>
+                        )}
+                        {isAutoRenewRecurring(item.rawTx) && (
+                          <span className="text-indigo-700 dark:text-indigo-300 font-extrabold">
+                            · 🔄 {getFrequencyShortLabel(item.rawTx?.recurrence_frequency)}
+                          </span>
+                        )}
+                        <span className="font-semibold text-muted-foreground truncate">
+                          · {item.category}
+                        </span>
+                        {item.timeStr && (
+                          <span className="inline-flex items-center gap-0.5 font-mono tabular-nums text-[9.5px] font-bold text-muted-foreground">
+                            · <Clock className="w-2.5 h-2.5" />
+                            {item.timeStr}
+                          </span>
+                        )}
+                        {!isProjected && item.installmentNumber && item.installmentTotal && (
+                          <span className="font-mono tabular-nums text-[9.5px] font-bold text-muted-foreground">
+                            · {item.installmentNumber}/{item.installmentTotal}
+                          </span>
+                        )}
+                      </div>
+
+                      <p className="text-xs font-black text-foreground leading-snug break-words">
+                        {item.description.replace(/^\[Cart[ãa]o [^\]]+\]\s*/i, '')}
+                      </p>
+
+                      {isProjected && item.projectedFromItem && (
+                        <p className="text-[10px] text-violet-700 dark:text-violet-300 font-semibold leading-snug">
+                          Previsão automática — será gerada ao quitar a conta de{' '}
+                          <strong>{format(parseLocalDate(item.projectedFromItem.dateStr), 'dd/MM/yyyy')}</strong>.
+                        </p>
+                      )}
+                    </div>
+
+                    <div className="text-right shrink-0 space-y-0.5">
+                      <span
+                        className={`block text-sm font-black font-mono tabular-nums ${
+                          isProjected
+                            ? item.kind === 'income'
+                              ? 'text-teal-600 dark:text-teal-400'
+                              : 'text-violet-600 dark:text-violet-400'
+                            : item.kind === 'income'
+                              ? 'text-emerald-600 dark:text-emerald-400'
+                              : isPaid
+                                ? 'text-slate-600 dark:text-slate-300'
+                                : 'text-rose-600 dark:text-rose-400'
+                        }`}
+                      >
+                        {item.kind === 'income' ? '+' : '-'}
+                        {formatCurrency(item.amount)}
+                      </span>
+                      <span
+                        className={`inline-flex items-center gap-1 text-[9.5px] font-extrabold ${
+                          isProjected
+                            ? 'text-violet-600 dark:text-violet-400'
+                            : item.kind === 'income'
+                              ? 'text-emerald-600 dark:text-emerald-400'
+                              : isPaid
+                                ? 'text-slate-600 dark:text-slate-300'
+                                : isOverdue
+                                  ? 'text-rose-600 dark:text-rose-400'
+                                  : 'text-amber-600 dark:text-amber-400'
+                        }`}
+                      >
+                        {isProjected ? (
+                          <>
+                            <Repeat className="w-2.5 h-2.5" /> Previsão
+                          </>
+                        ) : isPaid ? (
+                          <>
+                            <CheckCircle2 className="w-2.5 h-2.5" />
+                            {item.kind === 'income' ? 'Recebida' : 'Quitado'}
+                          </>
+                        ) : isOverdue ? (
+                          <>
+                            <AlertTriangle className="w-2.5 h-2.5" /> Vencida
+                          </>
+                        ) : (
+                          <>
+                            <Clock className="w-2.5 h-2.5" />
+                            {item.kind === 'income' ? 'A receber' : 'A pagar'}
+                          </>
+                        )}
+                      </span>
+                    </div>
+                  </div>
+
+                  {isProjected ? (
+                    <div className="flex items-center justify-between gap-2 pt-2 mt-2 border-t border-dashed border-violet-500/25">
+                      {item.projectedFromItem && (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          onClick={() => jumpToDate(item.projectedFromItem!.dateStr)}
+                          className="h-7 px-2.5 rounded-lg text-[10.5px] font-extrabold border-violet-500/35 bg-violet-500/10 text-violet-700 dark:text-violet-300 hover:bg-violet-500/20 cursor-pointer"
+                        >
+                          Ir p/ Lançamento Atual ({format(parseLocalDate(item.projectedFromItem.dateStr), 'dd/MM')})
+                        </Button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => handleOpenEditItem(item.projectedFromItem || item)}
+                        className="px-2 py-1 rounded-lg text-[10.5px] font-bold text-muted-foreground hover:text-foreground hover:bg-muted transition-colors inline-flex items-center gap-1 cursor-pointer ml-auto"
+                        title="Editar recorrência"
+                      >
+                        <Edit2 className="w-3 h-3" /> Editar regra
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="flex items-center justify-between gap-2 pt-2 mt-2 border-t border-border/35">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={() => handleTogglePayItem(item)}
+                        className={`h-7 px-2.5 rounded-lg text-[10.5px] font-extrabold cursor-pointer ${
+                          item.paymentStatus === 'pending'
+                            ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/20'
+                            : 'text-muted-foreground hover:text-foreground'
+                        }`}
+                      >
+                        {item.paymentStatus === 'pending'
+                          ? item.kind === 'income'
+                            ? 'Confirmar Entrada'
+                            : 'Quitar'
+                          : 'Reabrir'}
+                      </Button>
+
+                      <div className="flex items-center gap-0.5">
+                        <button
+                          type="button"
+                          onClick={() => setShiftConfirmTarget({ mode: 'single', item })}
+                          className="p-1.5 rounded-lg text-muted-foreground hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-indigo-500/10 transition-colors cursor-pointer"
+                          title={item.isCard ? 'Adiar / Mudar fatura' : 'Reagendar vencimento'}
+                        >
+                          <CalendarPlus className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setDuplicateConfirmTarget({ mode: 'single', item })}
+                          className="p-1.5 rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted transition-colors cursor-pointer"
+                          title={item.isCard ? 'Copiar para próxima fatura (+1 mês)' : 'Copiar para o próximo mês'}
+                        >
+                          <Copy className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleOpenEditItem(item)}
+                          className="p-1.5 rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted transition-colors cursor-pointer"
+                          title="Editar"
+                        >
+                          <Edit2 className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleRequestDeleteItem(item)}
+                          className="p-1.5 rounded-lg text-muted-foreground hover:text-rose-500 hover:bg-rose-500/10 transition-colors cursor-pointer"
+                          title="Excluir"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      <div className="pt-3 border-t border-border/40 space-y-1 text-[11px] text-muted-foreground font-semibold tabular-nums">
+        {selectedDaySummary.totalIncomes > 0 && (
+          <div className="flex items-center justify-between text-emerald-600 dark:text-emerald-400">
+            <span>Receitas do dia:</span>
+            <span className="font-mono font-black">
+              +{formatCurrency(selectedDaySummary.totalIncomes)}
+            </span>
+          </div>
+        )}
+        {selectedDaySummary.totalExpenses > 0 && (
+          <div className="flex items-center justify-between text-rose-600 dark:text-rose-400">
+            <span>Despesas do dia:</span>
+            <span className="font-mono font-black">
+              -{formatCurrency(selectedDaySummary.totalExpenses)}
+            </span>
+          </div>
+        )}
+        <div className="flex items-center justify-between">
+          <span>Despesas no mês ({viewedMonthLabel}):</span>
+          <span className="font-mono font-bold text-foreground">
+            {formatCurrency(monthItems.filter(i => i.kind === 'expense').reduce((s, i) => s + i.amount, 0))}
+          </span>
+        </div>
+        <div className="flex items-center justify-between text-[10.5px]">
+          <span>Total Pendente (Geral):</span>
+          <span className="font-mono font-black text-indigo-600 dark:text-indigo-400">
+            {formatCurrency(globalPendingSummary.totalPendingAll)}
+          </span>
+        </div>
+      </div>
+    </>
+  );
+
   return (
-    <div className="flex-1 w-full max-w-7xl mx-auto p-3 sm:p-4 md:p-8 space-y-4 sm:space-y-5 animate-fade-in">
+    <div className="flex-1 w-full max-w-7xl mx-auto p-3 sm:p-4 md:p-6 space-y-3.5 sm:space-y-4 animate-fade-in">
       {/* Header */}
       <header className="flex flex-col lg:flex-row lg:items-center justify-between gap-3.5 sm:gap-4 border-b border-border/60 pb-4 sm:pb-5">
         <div className="flex items-start gap-3">
@@ -3207,194 +3719,400 @@ export function PlanningCalendar() {
         </div>
       </header>
 
-      {/* Top KPI Summary */}
-      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3">
+      {/* Compact Executive Summary & Cashflow Strip */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
         <Card
           onClick={() => setRightPanelTab('pending')}
-          className="col-span-2 md:col-span-1 border border-indigo-500/40 bg-indigo-500/[0.06] rounded-2xl cursor-pointer hover:border-indigo-500/70 transition-colors"
+          className="border border-indigo-500/35 bg-indigo-500/[0.05] rounded-2xl cursor-pointer hover:border-indigo-500/65 transition-colors"
           title="Clique para listar todas as pendências em aberto"
         >
-          <CardContent className="p-4 space-y-1">
-            <span className="text-[10px] font-black uppercase tracking-wider text-indigo-600 dark:text-indigo-400 flex items-center justify-between gap-1">
-              <span className="flex items-center gap-1">
-                <Layers className="w-3.5 h-3.5" /> Total Pendente Geral
+          <CardContent className="p-3 sm:p-3.5 space-y-0.5">
+            <div className="flex items-center justify-between text-[10px] font-extrabold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
+              <span className="flex items-center gap-1 truncate">
+                <Layers className="w-3 h-3 shrink-0" /> Pendente Geral
               </span>
-              <span className="font-mono tabular-nums text-[10px] font-black">
-                {globalPendingSummary.pendingCount}
-              </span>
-            </span>
-            <p className="text-lg sm:text-xl font-black font-mono tabular-nums text-indigo-600 dark:text-indigo-400">
+              <span className="font-mono tabular-nums font-black">{globalPendingSummary.pendingCount}</span>
+            </div>
+            <p className="text-base sm:text-lg font-black font-mono tabular-nums text-indigo-600 dark:text-indigo-400">
               {formatCurrency(globalPendingSummary.totalPendingAll)}
             </p>
             <p className="text-[10px] text-muted-foreground font-semibold truncate tabular-nums">
-              Cartões: {formatCurrency(globalPendingSummary.totalPendingCardsAll)} • Avulsas:{' '}
-              {formatCurrency(globalPendingSummary.totalPendingBillsAll)}
+              Cartões: {formatCurrency(globalPendingSummary.totalPendingCardsAll)} · Avulsas: {formatCurrency(globalPendingSummary.totalPendingBillsAll)}
             </p>
           </CardContent>
         </Card>
 
         <Card className="border border-border/80 rounded-2xl bg-card">
-          <CardContent className="p-4 space-y-1">
-            <span className="text-[10px] font-extrabold uppercase tracking-wider text-purple-600 dark:text-purple-400 flex items-center gap-1">
-              <CreditCard className="w-3.5 h-3.5" /> Faturas ({viewedMonthLabel})
-            </span>
-            <p className="text-lg sm:text-xl font-black font-mono tabular-nums text-foreground">
-              {formatCurrency(monthSummary.cardsTotal)}
-            </p>
-            <p className="text-[10px] text-muted-foreground font-semibold tabular-nums">
-              Em aberto no mês: {formatCurrency(monthSummary.cardsPending)}
-            </p>
-          </CardContent>
-        </Card>
-
-        <Card className="border border-border/80 rounded-2xl bg-card">
-          <CardContent className="p-4 space-y-1">
+          <CardContent className="p-3 sm:p-3.5 space-y-0.5">
             <span className="text-[10px] font-extrabold uppercase tracking-wider text-amber-600 dark:text-amber-400 flex items-center gap-1">
-              <Clock className="w-3.5 h-3.5" /> A Pagar ({viewedMonthLabel})
+              <Clock className="w-3 h-3 shrink-0" /> A Pagar ({viewedMonthLabel})
             </span>
-            <p className="text-lg sm:text-xl font-black font-mono tabular-nums text-amber-600 dark:text-amber-400">
+            <p className="text-base sm:text-lg font-black font-mono tabular-nums text-amber-600 dark:text-amber-400">
               {formatCurrency(monthSummary.totalPending)}
             </p>
-            <p className="text-[10px] text-muted-foreground font-semibold tabular-nums">
-              Avulsas: {formatCurrency(monthSummary.billsPending)}
+            <p className="text-[10px] text-muted-foreground font-semibold truncate tabular-nums">
+              Faturas: {formatCurrency(monthSummary.cardsTotal)} · Avulsas: {formatCurrency(monthSummary.billsPending)}
             </p>
           </CardContent>
         </Card>
 
         <Card className="border border-border/80 rounded-2xl bg-card">
-          <CardContent className="p-4 space-y-1">
+          <CardContent className="p-3 sm:p-3.5 space-y-0.5">
             <span className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-600 dark:text-emerald-400 flex items-center gap-1">
-              <CheckCircle2 className="w-3.5 h-3.5" /> Quitado ({viewedMonthLabel})
+              <CheckCircle2 className="w-3 h-3 shrink-0" /> Receber &amp; Quitado ({viewedMonthLabel})
             </span>
-            <p className="text-lg sm:text-xl font-black font-mono tabular-nums text-emerald-600 dark:text-emerald-400">
-              {formatCurrency(monthSummary.totalPaid)}
+            <p className="text-base sm:text-lg font-black font-mono tabular-nums text-emerald-600 dark:text-emerald-400">
+              +{formatCurrency(monthSummary.incomesPending)}
             </p>
-            <p className="text-[10px] text-muted-foreground font-semibold tabular-nums">
-              A receber no mês: {formatCurrency(monthSummary.incomesPending)}
+            <p className="text-[10px] text-muted-foreground font-semibold truncate tabular-nums">
+              Já quitado no mês: {formatCurrency(monthSummary.totalPaid)}
             </p>
           </CardContent>
         </Card>
 
         <Card
           onClick={() => {
-            setPendingScopeFilter('overdue');
-            setRightPanelTab('pending');
+            if (globalPendingSummary.overdueAllCount > 0) {
+              setPendingScopeFilter('overdue');
+              setRightPanelTab('pending');
+            } else if (dailyCashflow.lowestPoint) {
+              jumpToDate(dailyCashflow.lowestPoint.dateStr);
+            }
           }}
           className={`border rounded-2xl cursor-pointer transition-colors ${
             globalPendingSummary.overdueAllCount > 0
               ? 'border-rose-500/45 bg-rose-500/[0.06] hover:border-rose-500/75'
-              : 'border-border/80 bg-card'
+              : dailyCashflow.lowestPoint && dailyCashflow.lowestPoint.closing < 0
+                ? 'border-amber-500/45 bg-amber-500/[0.05] hover:border-amber-500/75'
+                : 'border-border/80 bg-card'
           }`}
-          title="Clique para inspecionar contas em atraso"
         >
-          <CardContent className="p-4 space-y-1">
-            <span className="text-[10px] font-extrabold uppercase tracking-wider text-rose-600 dark:text-rose-400 flex items-center gap-1">
-              <AlertTriangle className="w-3.5 h-3.5" /> Em Atraso (Total)
+          <CardContent className="p-3 sm:p-3.5 space-y-0.5">
+            <span
+              className={`text-[10px] font-extrabold uppercase tracking-wider flex items-center gap-1 ${
+                globalPendingSummary.overdueAllCount > 0
+                  ? 'text-rose-600 dark:text-rose-400'
+                  : dailyCashflow.lowestPoint && dailyCashflow.lowestPoint.closing < 0
+                    ? 'text-amber-600 dark:text-amber-400'
+                    : 'text-muted-foreground'
+              }`}
+            >
+              <AlertTriangle className="w-3 h-3 shrink-0" />
+              {globalPendingSummary.overdueAllCount > 0 ? 'Em Atraso (Total)' : 'Menor Saldo Previsto'}
             </span>
-            <p className="text-lg sm:text-xl font-black font-mono tabular-nums text-rose-600 dark:text-rose-400">
-              {formatCurrency(globalPendingSummary.overdueAllAmount)}
-            </p>
-            <p className="text-[10px] text-muted-foreground font-semibold tabular-nums">
-              {globalPendingSummary.overdueAllCount}{' '}
-              {globalPendingSummary.overdueAllCount === 1 ? 'conta vencida' : 'contas vencidas'}
-            </p>
+            {globalPendingSummary.overdueAllCount > 0 ? (
+              <>
+                <p className="text-base sm:text-lg font-black font-mono tabular-nums text-rose-600 dark:text-rose-400">
+                  {formatCurrency(globalPendingSummary.overdueAllAmount)}
+                </p>
+                <p className="text-[10px] text-muted-foreground font-semibold truncate tabular-nums">
+                  {globalPendingSummary.overdueAllCount}{' '}
+                  {globalPendingSummary.overdueAllCount === 1 ? 'conta vencida' : 'contas vencidas'}
+                </p>
+              </>
+            ) : dailyCashflow.lowestPoint ? (
+              <>
+                <p
+                  className={`text-base sm:text-lg font-black font-mono tabular-nums ${
+                    dailyCashflow.lowestPoint.closing >= 0
+                      ? 'text-emerald-600 dark:text-emerald-400'
+                      : 'text-rose-600 dark:text-rose-400'
+                  }`}
+                >
+                  {formatCurrency(dailyCashflow.lowestPoint.closing)}
+                </p>
+                <p className="text-[10px] text-muted-foreground font-semibold truncate tabular-nums">
+                  Em {format(new Date(dailyCashflow.lowestPoint.dateStr + 'T12:00:00'), 'dd/MM/yyyy')}
+                </p>
+              </>
+            ) : (
+              <p className="text-base sm:text-lg font-black font-mono tabular-nums text-foreground">
+                {formatCurrency(bancaLivre)}
+              </p>
+            )}
           </CardContent>
         </Card>
       </div>
 
-      {/* Cash Flow Coverage Strip */}
+      {/* Integrated Cash Flow Coverage + Daily Projection Bar */}
       <Card className="border border-border/80 rounded-2xl bg-card">
-        <CardContent className="p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 flex-1">
-            <div>
-              <span className="text-[10px] font-extrabold uppercase tracking-wider text-muted-foreground flex items-center gap-1">
-                <Wallet className="w-3 h-3 text-primary" /> Caixa Livre Atual
-              </span>
-              <p className={`text-sm sm:text-base font-black font-mono tabular-nums mt-0.5 ${bancaLivre >= 0 ? 'text-foreground' : 'text-rose-600 dark:text-rose-400'}`}>
-                {formatCurrency(bancaLivre)}
-              </p>
+        <CardContent className="p-3 sm:p-3.5 space-y-2.5">
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 flex-1">
+              <div>
+                <span className="text-[9.5px] font-extrabold uppercase tracking-wider text-muted-foreground flex items-center gap-1">
+                  <Wallet className="w-3 h-3 text-primary" /> Caixa Livre
+                </span>
+                <p className={`text-xs sm:text-sm font-black font-mono tabular-nums ${bancaLivre >= 0 ? 'text-foreground' : 'text-rose-600 dark:text-rose-400'}`}>
+                  {formatCurrency(bancaLivre)}
+                </p>
+              </div>
+              <div>
+                <span className="text-[9.5px] font-extrabold uppercase tracking-wider text-muted-foreground flex items-center gap-1">
+                  <ArrowUpRight className="w-3 h-3 text-emerald-500" /> + Receber ({viewedMonthLabel})
+                </span>
+                <p className="text-xs sm:text-sm font-black font-mono tabular-nums text-emerald-600 dark:text-emerald-400">
+                  {formatCurrency(monthSummary.incomesPending)}
+                </p>
+              </div>
+              <div>
+                <span className="text-[9.5px] font-extrabold uppercase tracking-wider text-muted-foreground flex items-center gap-1">
+                  <ArrowDownRight className="w-3 h-3 text-amber-500" /> - Pendente ({viewedMonthLabel})
+                </span>
+                <p className="text-xs sm:text-sm font-black font-mono tabular-nums text-amber-600 dark:text-amber-400">
+                  {formatCurrency(monthSummary.totalPending)}
+                </p>
+              </div>
+              <div>
+                <span className="text-[9.5px] font-extrabold uppercase tracking-wider text-muted-foreground flex items-center gap-1">
+                  <TrendingUp className="w-3 h-3 text-indigo-500" /> Fim do Mês
+                </span>
+                <p
+                  className={`text-xs sm:text-sm font-black font-mono tabular-nums ${
+                    dailyCashflow.endingBalance >= 0
+                      ? 'text-emerald-600 dark:text-emerald-400'
+                      : 'text-rose-600 dark:text-rose-400'
+                  }`}
+                >
+                  {formatCurrency(dailyCashflow.endingBalance)}
+                </p>
+              </div>
             </div>
-            <div>
-              <span className="text-[10px] font-extrabold uppercase tracking-wider text-muted-foreground flex items-center gap-1">
-                <ArrowUpRight className="w-3 h-3 text-emerald-500" /> + A Receber ({viewedMonthLabel})
-              </span>
-              <p className="text-sm sm:text-base font-black font-mono tabular-nums text-emerald-600 dark:text-emerald-400 mt-0.5">
-                {formatCurrency(monthSummary.incomesPending)}
-              </p>
-            </div>
-            <div>
-              <span className="text-[10px] font-extrabold uppercase tracking-wider text-muted-foreground flex items-center gap-1">
-                <ArrowDownRight className="w-3 h-3 text-amber-500" /> - Pendente ({viewedMonthLabel})
-              </span>
-              <p className="text-sm sm:text-base font-black font-mono tabular-nums text-amber-600 dark:text-amber-400 mt-0.5">
-                {formatCurrency(monthSummary.totalPending)}
-              </p>
-            </div>
-            <div>
-              <span className="text-[10px] font-extrabold uppercase tracking-wider text-muted-foreground flex items-center gap-1">
-                <TrendingUp className="w-3 h-3 text-indigo-500" /> Saldo Projetado
-              </span>
-              <p
-                className={`text-sm sm:text-base font-black font-mono tabular-nums mt-0.5 ${
-                  monthSummary.projectedBalanceAfterMonth >= 0
-                    ? 'text-emerald-600 dark:text-emerald-400'
-                    : 'text-rose-600 dark:text-rose-400'
-                }`}
+
+            <div className="flex flex-wrap sm:flex-nowrap items-center gap-3 lg:border-l border-border/50 lg:pl-4 pt-2 lg:pt-0 border-t lg:border-t-0 shrink-0">
+              <div className="flex-1 sm:w-44 space-y-1">
+                <div className="flex items-center justify-between text-[10.5px] font-bold tabular-nums">
+                  <span className="text-muted-foreground">Cobertura</span>
+                  <span
+                    className={`font-mono font-black ${
+                      monthSummary.projectedBalanceAfterMonth >= 0
+                        ? 'text-emerald-600 dark:text-emerald-400'
+                        : 'text-rose-600 dark:text-rose-400'
+                    }`}
+                  >
+                    {monthCoveragePct}%
+                  </span>
+                </div>
+                <div className="h-1.5 w-full bg-muted rounded-full overflow-hidden">
+                  <div
+                    className={`h-full rounded-full transition-all ${
+                      monthSummary.projectedBalanceAfterMonth >= 0 ? 'bg-emerald-500' : 'bg-rose-500'
+                    }`}
+                    style={{ width: `${monthCoveragePct}%` }}
+                  />
+                </div>
+              </div>
+
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setShowCashflowChart(prev => !prev)}
+                className="h-8 px-2.5 rounded-xl text-[11px] font-bold gap-1 cursor-pointer whitespace-nowrap"
               >
-                {formatCurrency(monthSummary.projectedBalanceAfterMonth)}
-              </p>
+                <TrendingUp className="w-3.5 h-3.5 text-indigo-500" />
+                <span>{showCashflowChart ? 'Ocultar Fluxo' : 'Fluxo Diário'}</span>
+                {showCashflowChart ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
+              </Button>
             </div>
           </div>
 
-          <div className="lg:w-64 space-y-1.5 shrink-0 border-t lg:border-t-0 lg:border-l border-border/50 pt-3 lg:pt-0 lg:pl-4">
-            <div className="flex items-center justify-between text-[11px] font-bold">
-              <span className="text-muted-foreground">Cobertura do Mês</span>
-              <span
-                className={`font-mono tabular-nums font-black ${
-                  monthSummary.projectedBalanceAfterMonth >= 0
-                    ? 'text-emerald-600 dark:text-emerald-400'
-                    : 'text-rose-600 dark:text-rose-400'
-                }`}
-              >
-                {monthCoveragePct}%
+          {dailyCashflow.lowestPoint && (dailyCashflow.negativeDays.size > 0 || dailyCashflow.priorBacklogNet < 0) && (
+            <div className="flex flex-wrap items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-rose-500/10 border border-rose-500/25 text-[11px] font-bold text-rose-700 dark:text-rose-300">
+              <span>
+                {dailyCashflow.negativeDays.size > 0
+                  ? `Atenção: saldo previsto negativo em ${dailyCashflow.negativeDays.size} dia(s) · menor saldo de ${formatCurrency(dailyCashflow.lowestPoint.closing)} em ${format(new Date(dailyCashflow.lowestPoint.dateStr + 'T12:00:00'), 'dd/MM')}.`
+                  : `Pendências anteriores estão reduzindo o caixa inicial em ${formatCurrency(Math.abs(dailyCashflow.priorBacklogNet))}.`}
               </span>
+              <button
+                type="button"
+                onClick={() => jumpToDate(dailyCashflow.lowestPoint!.dateStr)}
+                className="underline font-extrabold cursor-pointer shrink-0"
+              >
+                Inspecionar dia
+              </button>
             </div>
-            <div className="h-2 w-full bg-muted rounded-full overflow-hidden">
-              <div
-                className={`h-full rounded-full transition-all ${
-                  monthSummary.projectedBalanceAfterMonth >= 0 ? 'bg-emerald-500' : 'bg-rose-500'
-                }`}
-                style={{ width: `${monthCoveragePct}%` }}
-              />
-            </div>
-            <p className="text-[10px] text-muted-foreground font-medium">
-              {monthSummary.totalPending === 0
-                ? 'Sem pendências restantes neste mês.'
-                : monthSummary.projectedBalanceAfterMonth >= 0
-                  ? 'Caixa atual + receitas previstas cobrem todas as contas.'
-                  : 'Saldo previsto negativo — considere antecipar receitas ou ajustar contas.'}
-            </p>
-          </div>
+          )}
+
+          {showCashflowChart && dailyCashflow.timeline.length > 0 && (() => {
+            const maxAbs = Math.max(
+              1,
+              ...dailyCashflow.timeline.map(p => Math.abs(p.closing))
+            );
+            return (
+              <div className="pt-2 border-t border-border/50 space-y-2">
+                <div className="flex items-center justify-between text-[10.5px] font-bold text-muted-foreground">
+                  <span>Projeção acumulada de Caixa Livre dia a dia ({viewedMonthLabel}) — clique em uma barra para ver o dia</span>
+                  {dailyCashflow.lowestPoint && (
+                    <span className="font-mono tabular-nums">
+                      Mínimo: {formatCurrency(dailyCashflow.lowestPoint.closing)} ({format(new Date(dailyCashflow.lowestPoint.dateStr + 'T12:00:00'), 'dd/MM')})
+                    </span>
+                  )}
+                </div>
+                <div className="flex items-end gap-0.5 sm:gap-1 h-20 pt-2 overflow-x-auto pb-1">
+                  {dailyCashflow.timeline.map(point => {
+                    const heightPct = Math.max(8, Math.round((Math.abs(point.closing) / maxAbs) * 100));
+                    const isNeg = point.closing < 0;
+                    const isSelected = point.dateStr === selectedDayStr;
+                    const isToday = point.dateStr === todayStr;
+                    return (
+                      <button
+                        key={point.dateStr}
+                        type="button"
+                        onClick={() => jumpToDate(point.dateStr)}
+                        title={`Dia ${point.day}: ${formatCurrency(point.closing)} (Entradas: +${formatCurrency(point.incomes)} | Saídas caixa: -${formatCurrency(point.cashExpenses)})`}
+                        className="flex-1 min-w-[8px] h-full flex flex-col items-center justify-end gap-0.5 group cursor-pointer"
+                      >
+                        <div
+                          className={`w-full rounded-t-sm transition-opacity ${
+                            isNeg
+                              ? 'bg-rose-500/85 group-hover:bg-rose-500'
+                              : isSelected
+                                ? 'bg-indigo-600'
+                                : isToday
+                                  ? 'bg-primary'
+                                  : 'bg-emerald-500/75 group-hover:bg-emerald-500'
+                          }`}
+                          style={{ height: `${heightPct}%` }}
+                        />
+                        <span
+                          className={`text-[8px] font-mono tabular-nums leading-none ${
+                            isSelected
+                              ? 'font-black text-indigo-600 dark:text-indigo-400'
+                              : 'text-muted-foreground/80'
+                          }`}
+                        >
+                          {point.day % 5 === 0 || point.day === 1 || isSelected ? point.day : ''}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          })()}
         </CardContent>
       </Card>
 
-      {/* Credit Cards Strip */}
-      <Card className="border border-border/80 rounded-2xl bg-card">
-        <CardHeader className="pb-3 border-b border-border/40">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <CardTitle className="text-xs sm:text-sm font-black uppercase tracking-wider text-foreground flex items-center gap-2">
-                <CreditCard className="w-4 h-4 text-purple-500" /> Meus Cartões de Crédito
-              </CardTitle>
-              <CardDescription className="text-[11px]">
-                Clique em um cartão para filtrar o calendário, confira o melhor dia de compra ou quite a fatura com 1 clique.
-              </CardDescription>
+      {/* Urgentes Agora Banner (Overdue + Next 3 Days) */}
+      {urgentItems.allUrgent.length > 0 && !dismissedUrgentBanner && (
+        <Card className="border border-rose-500/35 bg-rose-500/[0.04] rounded-2xl">
+          <CardContent className="p-3 sm:p-3.5 space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <AlertTriangle className="w-4 h-4 text-rose-500 shrink-0" />
+                <div className="min-w-0">
+                  <p className="text-xs font-black text-foreground">
+                    Urgentes Agora · {urgentItems.overdue.length > 0 ? `${urgentItems.overdue.length} vencida(s)` : ''}
+                    {urgentItems.overdue.length > 0 && (urgentItems.dueToday.length + urgentItems.dueNext3Days.length > 0) ? ' e ' : ''}
+                    {urgentItems.dueToday.length + urgentItems.dueNext3Days.length > 0
+                      ? `${urgentItems.dueToday.length + urgentItems.dueNext3Days.length} vencendo nos próximos 3 dias`
+                      : ''}
+                  </p>
+                  <p className="text-[10.5px] text-muted-foreground font-semibold tabular-nums">
+                    Total imediato: <strong className="font-mono text-foreground">{formatCurrency(urgentItems.overdueAmount + urgentItems.dueSoonAmount)}</strong>
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-1.5 shrink-0">
+                {urgentItems.overdue.length > 0 && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={handleSettleAllOverdue}
+                    className="h-7 px-2.5 rounded-lg text-[10.5px] font-extrabold border-rose-500/40 bg-rose-500/10 text-rose-600 dark:text-rose-400 hover:bg-rose-500/20 cursor-pointer whitespace-nowrap"
+                  >
+                    Quitar Vencidas ({formatCurrency(urgentItems.overdueAmount)})
+                  </Button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setDismissedUrgentBanner(true)}
+                  className="p-1 rounded-lg text-muted-foreground hover:text-foreground cursor-pointer"
+                  title="Dispensar alerta nesta sessão"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
             </div>
-            <div className="flex items-center gap-2 flex-wrap">
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              {urgentItems.allUrgent.slice(0, 3).map(item => {
+                const isOverdue = item.dateStr < todayStr;
+                const cleanDesc = (item.description || item.category)
+                  .replace(/^\[Cart[ãa]o [^\]]+\]\s*/i, '')
+                  .trim();
+                const cardObj = getCardById(item.cardId);
+
+                return (
+                  <div
+                    key={`urg-${item.id}`}
+                    className="flex items-center justify-between gap-2 p-2 rounded-xl border border-border/70 bg-card text-xs"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => jumpToDate(item.dateStr)}
+                      className="min-w-0 flex-1 text-left cursor-pointer"
+                    >
+                      <div className="flex items-center gap-1 text-[10px] font-bold tabular-nums">
+                        <span className={isOverdue ? 'text-rose-600 dark:text-rose-400' : 'text-amber-600 dark:text-amber-400'}>
+                          {isOverdue ? 'Vencida' : item.dateStr === todayStr ? 'Hoje' : format(new Date(item.dateStr + 'T12:00:00'), 'dd/MM')}
+                        </span>
+                        {cardObj && (
+                          <>
+                            <span aria-hidden="true">·</span>
+                            <span className="text-muted-foreground truncate">{cardObj.name}</span>
+                          </>
+                        )}
+                      </div>
+                      <p className="font-bold text-foreground truncate">{cleanDesc}</p>
+                      <p className="font-mono tabular-nums font-black text-rose-600 dark:text-rose-400 text-[11px]">
+                        {formatCurrency(item.amount)}
+                      </p>
+                    </button>
+
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() => handleTogglePayItem(item)}
+                      className="h-7 px-2 rounded-lg text-[10px] font-extrabold border-emerald-500/35 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/20 cursor-pointer shrink-0"
+                    >
+                      Quitar
+                    </Button>
+                  </div>
+                );
+              })}
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Credit Cards Strip (Collapsible + Horizontal Scroll on Mobile) */}
+      <Card className="border border-border/80 rounded-2xl bg-card">
+        <CardHeader className="p-3 sm:p-4 pb-2.5 border-b border-border/40">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <CreditCard className="w-4 h-4 text-purple-500 shrink-0" />
+              <div className="min-w-0">
+                <CardTitle className="text-xs sm:text-sm font-black uppercase tracking-wider text-foreground">
+                  Meus Cartões ({cards.length})
+                </CardTitle>
+                <CardDescription className="text-[11px] truncate">
+                  {cardsExpanded
+                    ? 'Filtre pelo cartão, abra o Raio-X detalhado ou quite a fatura.'
+                    : `Faturas em ${viewedMonthLabel}: ${formatCurrency(monthSummary.cardsTotal)}`}
+                </CardDescription>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-1.5 flex-wrap">
               <button
                 type="button"
                 onClick={() => setFilterCardId(filterCardId === 'no_card' ? 'all' : 'no_card')}
-                className={`h-7 px-2.5 rounded-lg border text-[11px] font-bold transition-colors cursor-pointer ${
+                className={`h-7 px-2.5 rounded-lg border text-[11px] font-bold transition-colors cursor-pointer whitespace-nowrap ${
                   filterCardId === 'no_card'
                     ? 'border-amber-500 bg-amber-500/15 text-amber-700 dark:text-amber-400'
                     : 'border-border/70 bg-muted/20 text-muted-foreground hover:text-foreground'
@@ -3410,310 +4128,499 @@ export function PlanningCalendar() {
                   onClick={() => setFilterCardId('all')}
                   className="h-7 text-[11px] font-bold rounded-lg cursor-pointer"
                 >
-                  Mostrar Todos
+                  Limpar Cartão
                 </Button>
               )}
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => setCardsExpanded(prev => !prev)}
+                className="h-7 px-2 rounded-lg text-[11px] font-bold gap-1 cursor-pointer"
+              >
+                {cardsExpanded ? (
+                  <>
+                    <span>Recolher</span>
+                    <ChevronUp className="w-3.5 h-3.5" />
+                  </>
+                ) : (
+                  <>
+                    <span>Expandir</span>
+                    <ChevronDown className="w-3.5 h-3.5" />
+                  </>
+                )}
+              </Button>
             </div>
           </div>
         </CardHeader>
-        <CardContent className="p-4">
-          {cards.length === 0 ? (
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-xl border border-dashed border-border bg-muted/20">
-              <div className="space-y-0.5">
-                <p className="text-xs font-black text-foreground">
-                  Nenhum cartão de crédito cadastrado ainda
-                </p>
-                <p className="text-[11px] text-muted-foreground">
-                  Adicione seu Nubank, Inter, Itaú ou outro cartão para calcular vencimentos e parcelas automaticamente.
-                </p>
+
+        {!cardsExpanded && cards.length > 0 && (
+          <CardContent className="px-3 py-2.5 flex items-center gap-2 overflow-x-auto">
+            {cards.map(card => {
+              const inv = cardInvoices[card.id];
+              const isFiltered = filterCardId === card.id;
+              return (
+                <button
+                  key={`compact-${card.id}`}
+                  type="button"
+                  onClick={() => setInvoiceInspectCard(card)}
+                  className={`h-8 px-2.5 rounded-xl border text-[11px] font-bold inline-flex items-center gap-2 shrink-0 cursor-pointer transition-colors ${
+                    isFiltered
+                      ? 'border-purple-500 bg-purple-500/10 text-foreground'
+                      : 'border-border/70 bg-muted/20 hover:bg-muted/40 text-foreground'
+                  }`}
+                >
+                  <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: card.color }} />
+                  <span>{card.name}</span>
+                  <span className="font-mono tabular-nums font-black">
+                    {formatCurrency(inv?.currentMonthTotal || 0)}
+                  </span>
+                </button>
+              );
+            })}
+          </CardContent>
+        )}
+
+        {cardsExpanded && (
+          <CardContent className="p-3 sm:p-4">
+            {cards.length === 0 ? (
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-xl border border-dashed border-border bg-muted/20">
+                <div className="space-y-0.5">
+                  <p className="text-xs font-black text-foreground">
+                    Nenhum cartão de crédito cadastrado ainda
+                  </p>
+                  <p className="text-[11px] text-muted-foreground">
+                    Adicione seu Nubank, Inter, Itaú ou outro cartão para calcular vencimentos e parcelas automaticamente.
+                  </p>
+                </div>
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={() => handleOpenNewCard(false)}
+                  className="rounded-xl text-xs font-black shrink-0 cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5 mr-1" /> Cadastrar Primeiro Cartão
+                </Button>
               </div>
-              <Button
-                type="button"
-                size="sm"
-                onClick={() => handleOpenNewCard(false)}
-                className="rounded-xl text-xs font-black shrink-0 cursor-pointer"
-              >
-                <Plus className="w-3.5 h-3.5 mr-1" /> Cadastrar Primeiro Cartão
-              </Button>
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-              {cards.map(card => {
-                const inv = cardInvoices[card.id] || {
-                  currentMonthTotal: 0,
-                  currentMonthPending: 0,
-                  currentMonthPaid: 0,
-                  currentMonthPendingIds: [],
-                  nextMonthTotal: 0,
-                  nextMonthPending: 0,
-                  totalCommittedAllFuture: 0,
-                };
-                const cycle = getCardCycleStatus(card, todayStr);
-                const isFiltered = filterCardId === card.id;
-                const limitUsagePct =
-                  card.limit && card.limit > 0
-                    ? Math.min(100, (inv.totalCommittedAllFuture / card.limit) * 100)
-                    : 0;
+            ) : (
+              <div className="flex overflow-x-auto snap-x snap-mandatory gap-3 pb-1 sm:pb-0 sm:grid sm:grid-cols-2 lg:grid-cols-3 sm:overflow-visible">
+                {cards.map(card => {
+                  const inv = cardInvoices[card.id] || {
+                    currentMonthTotal: 0,
+                    currentMonthPending: 0,
+                    currentMonthPaid: 0,
+                    currentMonthPendingIds: [],
+                    nextMonthTotal: 0,
+                    nextMonthPending: 0,
+                    totalCommittedAllFuture: 0,
+                  };
+                  const cycle = getCardCycleStatus(card, todayStr);
+                  const isFiltered = filterCardId === card.id;
+                  const limitUsagePct =
+                    card.limit && card.limit > 0
+                      ? Math.min(100, (inv.totalCommittedAllFuture / card.limit) * 100)
+                      : 0;
 
-                return (
-                  <div
-                    key={card.id}
-                    onClick={() => setFilterCardId(isFiltered ? 'all' : card.id)}
-                    className={`rounded-xl border p-3.5 space-y-2.5 transition-colors cursor-pointer ${
-                      isFiltered
-                        ? 'border-purple-500 bg-purple-500/[0.06] ring-1 ring-purple-500/30'
-                        : 'border-border/70 bg-muted/15 hover:bg-muted/30'
-                    }`}
-                  >
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <div
-                          className="w-9 h-9 rounded-xl flex items-center justify-center text-white shrink-0"
-                          style={{ backgroundColor: card.color }}
-                        >
-                          <CreditCard className="w-4 h-4" />
-                        </div>
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-1.5">
-                            <p className="text-xs font-black text-foreground truncate">{card.name}</p>
-                          </div>
-                          <p className="text-[10px] font-semibold text-muted-foreground tabular-nums">
-                            Fecha dia {card.closingDay} • Vence dia {card.dueDay}
-                          </p>
-                        </div>
-                      </div>
-                      <div
-                        className="flex items-center gap-0.5 shrink-0"
-                        onClick={e => e.stopPropagation()}
-                      >
-                        <button
-                          type="button"
-                          onClick={() => handleOpenNewEntry('card', undefined, card.id)}
-                          className="p-1.5 rounded-lg text-indigo-600 dark:text-indigo-400 hover:bg-indigo-500/10 transition-colors cursor-pointer"
-                          title={`Nova compra no ${card.name}`}
-                        >
-                          <Plus className="w-3.5 h-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleOpenEditCard(card)}
-                          className="p-1.5 rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted transition-colors cursor-pointer"
-                          title="Editar cartão"
-                        >
-                          <Edit2 className="w-3.5 h-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setDeleteCardTarget(card)}
-                          className="p-1.5 rounded-lg text-muted-foreground hover:text-rose-500 hover:bg-rose-500/10 transition-colors cursor-pointer"
-                          title="Excluir cartão"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    </div>
-
-                    {/* Best purchase day / cycle status */}
-                    <div className="flex items-center justify-between text-[10px] font-bold px-2 py-1 rounded-lg bg-muted/40 border border-border/40">
-                      <span className="text-muted-foreground">
-                        Melhor dia: <strong className="text-foreground tabular-nums">dia {card.closingDay}</strong>
-                      </span>
-                      <span className={cycle.isBestPurchaseWindow ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'}>
-                        {cycle.isBestPurchaseWindow
-                          ? `Fatura fechada • vence ${format(new Date(cycle.nextPurchaseDueInfo.statementDueDate + 'T12:00:00'), 'dd/MM')}`
-                          : `Fecha em ${cycle.daysUntilClosing}d`}
-                      </span>
-                    </div>
-
-                    <div className="grid grid-cols-3 gap-2 pt-1 border-t border-border/40 text-[11px]">
-                      <div>
-                        <span className="text-[9px] font-bold uppercase text-muted-foreground block">
-                          Fatura ({viewedMonthLabel})
-                        </span>
-                        <span className="font-mono tabular-nums font-black text-foreground">
-                          {formatCurrency(inv.currentMonthTotal)}
-                        </span>
-                      </div>
-                      <div>
-                        <span className="text-[9px] font-bold uppercase text-muted-foreground block">
-                          Próx. ({nextMonthLabel})
-                        </span>
-                        <span className="font-mono tabular-nums font-bold text-muted-foreground">
-                          {formatCurrency(inv.nextMonthTotal)}
-                        </span>
-                      </div>
-                      <div className="text-right">
-                        <span className="text-[9px] font-bold uppercase text-amber-600 dark:text-amber-400 block">
-                          Total Aberto
-                        </span>
-                        <span className="font-mono tabular-nums font-black text-amber-600 dark:text-amber-400">
-                          {formatCurrency(inv.totalCommittedAllFuture)}
-                        </span>
-                      </div>
-                    </div>
-
-                    {card.limit && card.limit > 0 && (
-                      <div className="space-y-1">
-                        <div className="h-1.5 w-full bg-muted rounded-full overflow-hidden">
+                  return (
+                    <div
+                      key={card.id}
+                      onClick={() => setFilterCardId(isFiltered ? 'all' : card.id)}
+                      className={`min-w-[270px] sm:min-w-0 snap-start rounded-xl border p-3.5 space-y-2.5 transition-colors cursor-pointer ${
+                        isFiltered
+                          ? 'border-purple-500 bg-purple-500/[0.06] ring-1 ring-purple-500/30'
+                          : 'border-border/70 bg-muted/15 hover:bg-muted/30'
+                      }`}
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="flex items-center gap-2.5 min-w-0">
                           <div
-                            className="h-full rounded-full transition-all"
-                            style={{
-                              width: `${limitUsagePct}%`,
-                              backgroundColor: limitUsagePct > 85 ? '#dc2626' : card.color,
-                            }}
-                          />
+                            className="w-8 h-8 rounded-xl flex items-center justify-center text-white shrink-0"
+                            style={{ backgroundColor: card.color }}
+                          >
+                            <CreditCard className="w-4 h-4" />
+                          </div>
+                          <div className="min-w-0">
+                            <p className="text-xs font-black text-foreground truncate">{card.name}</p>
+                            <p className="text-[10px] font-semibold text-muted-foreground tabular-nums">
+                              Fecha dia {card.closingDay} · Vence dia {card.dueDay}
+                            </p>
+                          </div>
                         </div>
-                        <div className="flex justify-between text-[9.5px] font-semibold text-muted-foreground tabular-nums">
-                          <span>Disp.: {formatCurrency(Math.max(0, card.limit - inv.totalCommittedAllFuture))}</span>
-                          <span>Lim.: {formatCurrency(card.limit)} ({Math.round(limitUsagePct)}%)</span>
+                        <div className="flex items-center gap-0.5 shrink-0" onClick={e => e.stopPropagation()}>
+                          <button
+                            type="button"
+                            onClick={() => setInvoiceInspectCard(card)}
+                            className="p-1.5 rounded-lg text-purple-600 dark:text-purple-400 hover:bg-purple-500/10 transition-colors cursor-pointer"
+                            title={`Raio-X da fatura ${card.name}`}
+                          >
+                            <FileSearch className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleOpenNewEntry('card', undefined, card.id)}
+                            className="p-1.5 rounded-lg text-indigo-600 dark:text-indigo-400 hover:bg-indigo-500/10 transition-colors cursor-pointer"
+                            title={`Nova compra no ${card.name}`}
+                          >
+                            <Plus className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleOpenEditCard(card)}
+                            className="p-1.5 rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted transition-colors cursor-pointer"
+                            title="Editar cartão"
+                          >
+                            <Edit2 className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setDeleteCardTarget(card)}
+                            className="p-1.5 rounded-lg text-muted-foreground hover:text-rose-500 hover:bg-rose-500/10 transition-colors cursor-pointer"
+                            title="Excluir cartão"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
                         </div>
                       </div>
-                    )}
 
-                    {(inv.currentMonthPendingIds.length > 0 || inv.currentMonthTotal > 0) && (
+                      <div className="flex items-center justify-between text-[10px] font-bold px-2 py-1 rounded-lg bg-muted/40 border border-border/40">
+                        <span className="text-muted-foreground">
+                          Melhor dia: <strong className="text-foreground tabular-nums">dia {card.closingDay}</strong>
+                        </span>
+                        <span className={cycle.isBestPurchaseWindow ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'}>
+                          {cycle.isBestPurchaseWindow
+                            ? `Fatura fechada · vence ${format(new Date(cycle.nextPurchaseDueInfo.statementDueDate + 'T12:00:00'), 'dd/MM')}`
+                            : `Fecha em ${cycle.daysUntilClosing}d`}
+                        </span>
+                      </div>
+
+                      <div className="grid grid-cols-3 gap-2 pt-1 border-t border-border/40 text-[11px]">
+                        <div>
+                          <span className="text-[9px] font-bold uppercase text-muted-foreground block">
+                            Fatura ({viewedMonthLabel})
+                          </span>
+                          <span className="font-mono tabular-nums font-black text-foreground">
+                            {formatCurrency(inv.currentMonthTotal)}
+                          </span>
+                        </div>
+                        <div>
+                          <span className="text-[9px] font-bold uppercase text-muted-foreground block">
+                            Próx. ({nextMonthLabel})
+                          </span>
+                          <span className="font-mono tabular-nums font-bold text-muted-foreground">
+                            {formatCurrency(inv.nextMonthTotal)}
+                          </span>
+                        </div>
+                        <div className="text-right">
+                          <span className="text-[9px] font-bold uppercase text-amber-600 dark:text-amber-400 block">
+                            Total Aberto
+                          </span>
+                          <span className="font-mono tabular-nums font-black text-amber-600 dark:text-amber-400">
+                            {formatCurrency(inv.totalCommittedAllFuture)}
+                          </span>
+                        </div>
+                      </div>
+
+                      {card.limit && card.limit > 0 && (
+                        <div className="space-y-1">
+                          <div className="h-1.5 w-full bg-muted rounded-full overflow-hidden">
+                            <div
+                              className="h-full rounded-full transition-all"
+                              style={{
+                                width: `${limitUsagePct}%`,
+                                backgroundColor: limitUsagePct > 85 ? '#dc2626' : card.color,
+                              }}
+                            />
+                          </div>
+                          <div className="flex justify-between text-[9.5px] font-semibold text-muted-foreground tabular-nums">
+                            <span>Disp.: {formatCurrency(Math.max(0, card.limit - inv.totalCommittedAllFuture))}</span>
+                            <span>Lim.: {formatCurrency(card.limit)} ({Math.round(limitUsagePct)}%)</span>
+                          </div>
+                        </div>
+                      )}
+
                       <div onClick={e => e.stopPropagation()} className="pt-1 flex items-center gap-1.5">
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          onClick={() => setInvoiceInspectCard(card)}
+                          className="h-8 px-2.5 rounded-xl text-[11px] font-bold cursor-pointer shrink-0"
+                        >
+                          <FileSearch className="w-3.5 h-3.5 mr-1" /> Ver Fatura
+                        </Button>
                         {inv.currentMonthPendingIds.length > 0 && (
                           <Button
                             type="button"
                             size="sm"
                             variant="outline"
                             onClick={() => handleSettleCardInvoice(card)}
-                            className="flex-1 h-8 rounded-xl text-[11px] font-extrabold border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/20 cursor-pointer"
+                            className="flex-1 h-8 rounded-xl text-[11px] font-extrabold border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/20 cursor-pointer truncate"
                           >
-                            <CheckCircle2 className="w-3.5 h-3.5 mr-1.5" />
-                            Quitar Fatura ({formatCurrency(inv.currentMonthPending)})
+                            <CheckCircle2 className="w-3.5 h-3.5 mr-1 shrink-0" />
+                            Quitar ({formatCurrency(inv.currentMonthPending)})
                           </Button>
                         )}
-                        {inv.currentMonthTotal > 0 && plannedItems.some(i => i.kind === 'expense' && i.cardId === card.id && i.monthKey === currentMonthKey) && (
+                        {inv.currentMonthTotal > 0 && inv.currentMonthPendingIds.length === 0 && (
                           <Button
                             type="button"
                             size="sm"
                             variant="outline"
                             onClick={() => handleRequestDuplicateCardInvoice(card)}
-                            className={`${inv.currentMonthPendingIds.length > 0 ? 'shrink-0 px-2.5' : 'w-full'} h-8 rounded-xl text-[11px] font-bold cursor-pointer`}
-                            title={`Copiar lançamentos da fatura de ${viewedMonthLabel} para a próxima fatura (${nextMonthLabel})`}
+                            className="flex-1 h-8 rounded-xl text-[11px] font-bold cursor-pointer truncate"
                           >
-                            <Copy className="w-3.5 h-3.5 mr-1" />
-                            {inv.currentMonthPendingIds.length > 0 ? 'Copiar Fatura' : `Copiar p/ Próx. Fatura (${nextMonthLabel})`}
+                            <Copy className="w-3.5 h-3.5 mr-1 shrink-0" />
+                            Copiar p/ {nextMonthLabel}
                           </Button>
                         )}
                       </div>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </CardContent>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </CardContent>
+        )}
       </Card>
 
-      {/* Filter & View Controls Bar */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-2.5 sm:gap-3 p-2.5 sm:p-3 rounded-2xl border border-border/80 bg-card">
-        <div className="flex flex-wrap items-center gap-2 flex-1 min-w-0">
-          <div className="relative w-full sm:flex-1 sm:min-w-[200px] sm:max-w-xs">
-            <Search className="w-3.5 h-3.5 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2" />
-            <Input
-              value={searchQuery}
-              onChange={e => setSearchQuery(e.target.value)}
-              placeholder="Buscar conta, cartão ou categoria..."
-              className="h-9 pl-8 pr-7 rounded-xl text-xs font-medium"
-            />
-            {searchQuery && (
-              <button
-                type="button"
-                onClick={() => setSearchQuery('')}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground cursor-pointer"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            )}
+      {/* Filter Bar, 1-Click Quick Chips & 4-Mode View Switcher */}
+      <div className="space-y-2.5 p-2.5 sm:p-3 rounded-2xl border border-border/80 bg-card">
+        <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-2.5">
+          <div className="flex flex-wrap items-center gap-2 flex-1 min-w-0">
+            <div className="relative w-full sm:flex-1 sm:min-w-[190px] sm:max-w-xs">
+              <Search className="w-3.5 h-3.5 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2" />
+              <Input
+                value={searchQuery}
+                onChange={e => setSearchQuery(e.target.value)}
+                placeholder="Buscar conta, cartão ou categoria..."
+                className="h-9 pl-8 pr-7 rounded-xl text-xs font-medium"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+
+            <Select value={kindFilter} onValueChange={(v: KindFilter) => setKindFilter(v)}>
+              <SelectTrigger className="h-9 flex-1 sm:flex-none sm:w-[140px] rounded-xl text-xs font-bold">
+                <SelectValue>
+                  {v => {
+                    switch (v) {
+                      case 'cards': return 'Só Cartões';
+                      case 'bills': return 'Só Contas';
+                      case 'incomes': return 'Só Receitas';
+                      default: return 'Todos Tipos';
+                    }
+                  }}
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">Todos os Tipos</SelectItem>
+                <SelectItem value="cards">Só Cartões</SelectItem>
+                <SelectItem value="bills">Só Contas Avulsas</SelectItem>
+                <SelectItem value="incomes">Só Receitas Previstas</SelectItem>
+              </SelectContent>
+            </Select>
+
+            <Select value={statusFilter} onValueChange={(v: StatusFilter) => setStatusFilter(v)}>
+              <SelectTrigger className="h-9 flex-1 sm:flex-none sm:w-[135px] rounded-xl text-xs font-bold">
+                <SelectValue>
+                  {v => {
+                    switch (v) {
+                      case 'pending': return 'Pendentes';
+                      case 'overdue': return 'Em Atraso';
+                      case 'next7': return 'Próx. 7 dias';
+                      case 'paid': return 'Quitados';
+                      default: return 'Todos Status';
+                    }
+                  }}
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">Todos Status</SelectItem>
+                <SelectItem value="pending">Pendentes</SelectItem>
+                <SelectItem value="overdue">Em Atraso</SelectItem>
+                <SelectItem value="next7">Próx. 7 dias</SelectItem>
+                <SelectItem value="paid">Quitados</SelectItem>
+              </SelectContent>
+            </Select>
           </div>
 
-          <Select value={kindFilter} onValueChange={(v: KindFilter) => setKindFilter(v)}>
-            <SelectTrigger className="h-9 flex-1 sm:flex-none sm:w-[145px] rounded-xl text-xs font-bold">
-              <SelectValue>
-                {v => {
-                  switch (v) {
-                    case 'cards': return 'Só Cartões';
-                    case 'bills': return 'Só Contas';
-                    case 'incomes': return 'Só Receitas';
-                    default: return 'Todos os Tipos';
-                  }
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {/* Export / Copy */}
+            <div className="flex items-center gap-1.5">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  exportMonthBillsCSV(monthItems, currentMonth, cardLookup);
+                  toast.success(`CSV de ${viewedMonthLabel} exportado!`);
                 }}
-              </SelectValue>
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">Todos os Tipos</SelectItem>
-              <SelectItem value="cards">Só Cartões</SelectItem>
-              <SelectItem value="bills">Só Contas Avulsas</SelectItem>
-              <SelectItem value="incomes">Só Receitas Previstas</SelectItem>
-            </SelectContent>
-          </Select>
+                className="h-8 px-2.5 rounded-xl text-[11px] font-bold gap-1 cursor-pointer whitespace-nowrap"
+                title="Exportar lançamentos deste mês em CSV"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>CSV</span>
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={handleCopyMonthSummary}
+                className="h-8 px-2.5 rounded-xl text-[11px] font-bold gap-1 cursor-pointer whitespace-nowrap"
+                title="Copiar resumo do mês para compartilhar"
+              >
+                <ClipboardCopy className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Copiar Resumo</span>
+              </Button>
+            </div>
 
-          <Select value={statusFilter} onValueChange={(v: StatusFilter) => setStatusFilter(v)}>
-            <SelectTrigger className="h-9 flex-1 sm:flex-none sm:w-[140px] rounded-xl text-xs font-bold">
-              <SelectValue>
-                {v => {
-                  switch (v) {
-                    case 'pending': return 'Pendentes';
-                    case 'overdue': return 'Em Atraso';
-                    case 'paid': return 'Quitados';
-                    default: return 'Todos Status';
-                  }
-                }}
-              </SelectValue>
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">Todos Status</SelectItem>
-              <SelectItem value="pending">Pendentes</SelectItem>
-              <SelectItem value="overdue">Em Atraso</SelectItem>
-              <SelectItem value="paid">Quitados</SelectItem>
-            </SelectContent>
-          </Select>
+            {/* Main 4-Mode View Switcher */}
+            <div className="grid grid-cols-4 gap-1 p-1 bg-muted/50 rounded-xl border border-border/50 flex-1 sm:flex-none">
+              <button
+                type="button"
+                onClick={() => setMainView('calendar')}
+                className={`h-7 px-2 sm:px-2.5 rounded-lg text-[10.5px] sm:text-[11px] font-black inline-flex items-center justify-center gap-1 transition-colors cursor-pointer whitespace-nowrap ${
+                  mainView === 'calendar'
+                    ? 'bg-card text-foreground border border-border/60'
+                    : 'text-muted-foreground hover:text-foreground'
+                }`}
+              >
+                <LayoutGrid className="w-3 h-3 shrink-0" />
+                <span>Mês</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setMainView('week')}
+                className={`h-7 px-2 sm:px-2.5 rounded-lg text-[10.5px] sm:text-[11px] font-black inline-flex items-center justify-center gap-1 transition-colors cursor-pointer whitespace-nowrap ${
+                  mainView === 'week'
+                    ? 'bg-card text-foreground border border-border/60'
+                    : 'text-muted-foreground hover:text-foreground'
+                }`}
+              >
+                <CalendarDays className="w-3 h-3 shrink-0" />
+                <span>Semana</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setMainView('list')}
+                className={`h-7 px-2 sm:px-2.5 rounded-lg text-[10.5px] sm:text-[11px] font-black inline-flex items-center justify-center gap-1 transition-colors cursor-pointer whitespace-nowrap ${
+                  mainView === 'list'
+                    ? 'bg-card text-foreground border border-border/60'
+                    : 'text-muted-foreground hover:text-foreground'
+                }`}
+              >
+                <ListChecks className="w-3 h-3 shrink-0" />
+                <span>Lista ({monthItems.length})</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setMainView('installments')}
+                className={`h-7 px-2 sm:px-2.5 rounded-lg text-[10.5px] sm:text-[11px] font-black inline-flex items-center justify-center gap-1 transition-colors cursor-pointer whitespace-nowrap ${
+                  mainView === 'installments'
+                    ? 'bg-card text-foreground border border-border/60'
+                    : 'text-muted-foreground hover:text-foreground'
+                }`}
+              >
+                <Repeat className="w-3 h-3 shrink-0" />
+                <span>Parcelas</span>
+              </button>
+            </div>
+          </div>
         </div>
 
-        {/* Main View Mode Switcher */}
-        <div className="grid grid-cols-3 gap-1 p-1 bg-muted/50 rounded-xl border border-border/50 w-full md:w-auto shrink-0">
+        {/* 1-Click Quick Filter Chips */}
+        <div className="flex items-center gap-1.5 overflow-x-auto pt-1 border-t border-border/40">
           <button
             type="button"
-            onClick={() => setMainView('calendar')}
-            className={`h-7 px-1.5 sm:px-3 rounded-lg text-[10.5px] sm:text-[11px] font-black inline-flex items-center justify-center gap-1 sm:gap-1.5 transition-colors cursor-pointer whitespace-nowrap ${
-              mainView === 'calendar'
-                ? 'bg-card text-foreground border border-border/60'
-                : 'text-muted-foreground hover:text-foreground'
+            onClick={() => {
+              setKindFilter('all');
+              setStatusFilter('all');
+              setFilterCardId('all');
+            }}
+            className={`h-7 px-2.5 rounded-lg text-[11px] font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+              isQuickPresetAll
+                ? 'bg-primary text-primary-foreground'
+                : 'bg-muted/40 text-muted-foreground hover:text-foreground'
             }`}
           >
-            <LayoutGrid className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" />
-            <span>Calendário</span>
+            Tudo
           </button>
           <button
             type="button"
-            onClick={() => setMainView('list')}
-            className={`h-7 px-1.5 sm:px-3 rounded-lg text-[10.5px] sm:text-[11px] font-black inline-flex items-center justify-center gap-1 sm:gap-1.5 transition-colors cursor-pointer whitespace-nowrap ${
-              mainView === 'list'
-                ? 'bg-card text-foreground border border-border/60'
-                : 'text-muted-foreground hover:text-foreground'
+            onClick={() => setStatusFilter(statusFilter === 'pending' ? 'all' : 'pending')}
+            className={`h-7 px-2.5 rounded-lg text-[11px] font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+              statusFilter === 'pending'
+                ? 'bg-amber-500 text-zinc-950'
+                : 'bg-muted/40 text-muted-foreground hover:text-foreground'
             }`}
           >
-            <ListChecks className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" />
-            <span>Lista ({monthItems.length})</span>
+            Pendentes
           </button>
           <button
             type="button"
-            onClick={() => setMainView('installments')}
-            className={`h-7 px-1.5 sm:px-3 rounded-lg text-[10.5px] sm:text-[11px] font-black inline-flex items-center justify-center gap-1 sm:gap-1.5 transition-colors cursor-pointer whitespace-nowrap ${
-              mainView === 'installments'
-                ? 'bg-card text-foreground border border-border/60'
-                : 'text-muted-foreground hover:text-foreground'
+            onClick={() => setStatusFilter(statusFilter === 'overdue' ? 'all' : 'overdue')}
+            className={`h-7 px-2.5 rounded-lg text-[11px] font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+              statusFilter === 'overdue'
+                ? 'bg-rose-600 text-white'
+                : 'bg-muted/40 text-muted-foreground hover:text-foreground'
             }`}
           >
-            <Repeat className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" />
-            <span>Parcelas ({installmentGroups.length})</span>
+            Vencidas ({globalPendingSummary.overdueAllCount})
+          </button>
+          <button
+            type="button"
+            onClick={() => setStatusFilter(statusFilter === 'next7' ? 'all' : 'next7')}
+            className={`h-7 px-2.5 rounded-lg text-[11px] font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+              statusFilter === 'next7'
+                ? 'bg-indigo-600 text-white'
+                : 'bg-muted/40 text-muted-foreground hover:text-foreground'
+            }`}
+          >
+            Próx. 7 dias
+          </button>
+          <button
+            type="button"
+            onClick={() => setKindFilter(kindFilter === 'cards' ? 'all' : 'cards')}
+            className={`h-7 px-2.5 rounded-lg text-[11px] font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+              kindFilter === 'cards'
+                ? 'bg-purple-600 text-white'
+                : 'bg-muted/40 text-muted-foreground hover:text-foreground'
+            }`}
+          >
+            Só Cartões
+          </button>
+          <button
+            type="button"
+            onClick={() => setKindFilter(kindFilter === 'bills' ? 'all' : 'bills')}
+            className={`h-7 px-2.5 rounded-lg text-[11px] font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+              kindFilter === 'bills'
+                ? 'bg-amber-600 text-white'
+                : 'bg-muted/40 text-muted-foreground hover:text-foreground'
+            }`}
+          >
+            Só Contas
+          </button>
+          <button
+            type="button"
+            onClick={() => setKindFilter(kindFilter === 'incomes' ? 'all' : 'incomes')}
+            className={`h-7 px-2.5 rounded-lg text-[11px] font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+              kindFilter === 'incomes'
+                ? 'bg-emerald-600 text-white'
+                : 'bg-muted/40 text-muted-foreground hover:text-foreground'
+            }`}
+          >
+            Só Receitas
           </button>
         </div>
       </div>
 
-      {/* Main Split: Calendar/List/Installments + Day/Pending/Categories Inspector */}
+      {/* Main Split: Calendar/Week/List/Installments + Day/Pending/Categories Inspector */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <Card className="lg:col-span-2 border border-border/80 rounded-2xl bg-card">
           <CardHeader className="pb-3 border-b border-border/40">
@@ -3745,6 +4652,21 @@ export function PlanningCalendar() {
               </div>
 
               <div className="flex items-center gap-2 flex-wrap">
+                {mainView === 'calendar' && (
+                  <button
+                    type="button"
+                    onClick={() => setShowPreciseCalendarValues(prev => !prev)}
+                    className={`h-8 px-2.5 rounded-xl border text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer transition-colors ${
+                      showPreciseCalendarValues
+                        ? 'border-indigo-500/40 bg-indigo-500/10 text-indigo-600 dark:text-indigo-400'
+                        : 'border-border/70 bg-muted/20 text-muted-foreground hover:text-foreground'
+                    }`}
+                    title="Alternar entre valores abreviados ou com centavos exatos nas células"
+                  >
+                    <span>{showPreciseCalendarValues ? 'R$ Exato' : 'R$ Resumo'}</span>
+                  </button>
+                )}
+
                 <button
                   type="button"
                   onClick={() => setShowSpotPaidExpenses(prev => !prev)}
@@ -3796,6 +4718,8 @@ export function PlanningCalendar() {
                     const isToday = dStr === todayStr;
                     const isSelected = dStr === selectedDayStr && rightPanelTab === 'day';
                     const dayItems = itemsByDay[dStr] || [];
+                    const cashDay = dailyCashflow.balanceByDate[dStr];
+                    const isNegativeCashRisk = inMonth && dailyCashflow.negativeDays.has(dStr);
 
                     const incomeTotal = dayItems
                       .filter(i => i.kind === 'income')
@@ -3827,15 +4751,20 @@ export function PlanningCalendar() {
                             navigateToMonth(startOfMonth(day), dStr);
                           }
                           setRightPanelTab('day');
+                          if (typeof window !== 'undefined' && window.innerWidth < 1024) {
+                            setMobileDayDrawerOpen(true);
+                          }
                         }}
-                        className={`group relative min-h-[64px] sm:min-h-[90px] rounded-lg sm:rounded-xl border p-1 sm:p-1.5 flex flex-col justify-between text-left transition-colors cursor-pointer overflow-hidden ${
+                        className={`group relative min-h-[70px] sm:min-h-[104px] rounded-lg sm:rounded-xl border p-1 sm:p-1.5 flex flex-col justify-between text-left transition-colors cursor-pointer overflow-hidden ${
                           isSelected
                             ? 'border-indigo-500 bg-indigo-500/10 ring-1 ring-indigo-500/40'
-                            : isToday
-                              ? 'border-primary/60 bg-primary/[0.04]'
-                              : inMonth
-                                ? 'border-border/60 bg-muted/10 hover:bg-muted/30'
-                                : 'border-border/20 bg-muted/[0.03] opacity-40'
+                            : isNegativeCashRisk
+                              ? 'border-rose-500/45 bg-rose-500/[0.04]'
+                              : isToday
+                                ? 'border-primary/60 bg-primary/[0.04]'
+                                : inMonth
+                                  ? 'border-border/60 bg-muted/10 hover:bg-muted/30'
+                                  : 'border-border/20 bg-muted/[0.03] opacity-40'
                         }`}
                       >
                         <div className="flex items-center justify-between w-full gap-1">
@@ -3849,22 +4778,33 @@ export function PlanningCalendar() {
                             {day.getDate()}
                           </span>
 
-                          <div className="flex items-center gap-0.5">
-                            {cardsClosingThisDay.slice(0, 2).map(c => (
+                          <div className="flex items-center gap-0.5 min-w-0">
+                            {isNegativeCashRisk && (
+                              <span
+                                title={`Saldo previsto negativo: ${formatCurrency(cashDay?.closing || 0)}`}
+                                className="text-rose-500 shrink-0"
+                              >
+                                <AlertTriangle className="w-2.5 h-2.5" />
+                              </span>
+                            )}
+                            {cardsClosingThisDay.slice(0, 1).map(c => (
                               <span
                                 key={`close-${c.id}`}
-                                className="w-2 h-2 rounded-full ring-1 ring-background"
-                                style={{ backgroundColor: c.color }}
+                                className="text-[8px] font-extrabold px-1 rounded bg-muted text-foreground truncate hidden sm:inline-block max-w-[48px]"
                                 title={`Fechamento ${c.name} (dia ${c.closingDay})`}
-                              />
+                              >
+                                F·{c.name.slice(0, 4)}
+                              </span>
                             ))}
-                            {cardsDueThisDay.slice(0, 2).map(c => (
+                            {cardsDueThisDay.slice(0, 1).map(c => (
                               <span
                                 key={`due-${c.id}`}
-                                className="w-2 h-2 rounded-xs border border-foreground/40"
+                                className="text-[8px] font-black px-1 rounded text-white truncate hidden sm:inline-block max-w-[48px]"
                                 style={{ backgroundColor: c.color }}
                                 title={`Vencimento ${c.name} (dia ${c.dueDay})`}
-                              />
+                              >
+                                V·{c.name.slice(0, 4)}
+                              </span>
                             ))}
                             {inMonth && (
                               <button
@@ -3889,7 +4829,11 @@ export function PlanningCalendar() {
                               className="text-[9px] sm:text-[10px] font-mono tabular-nums font-black px-1 py-0.5 rounded bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border border-emerald-500/35 truncate"
                               title={`Receitas: +${formatCurrency(incomeTotal)}`}
                             >
-                              {hideValues ? '•••' : `↑ +${Math.round(incomeTotal)}`}
+                              {hideValues
+                                ? '•••'
+                                : showPreciseCalendarValues
+                                  ? `+${formatCurrency(incomeTotal).replace('R$', '').trim()}`
+                                  : `↑ +${Math.round(incomeTotal)}`}
                             </div>
                           )}
                           {pendingExpenseTotal > 0 && (
@@ -3901,7 +4845,11 @@ export function PlanningCalendar() {
                               }`}
                               title={`Despesas a pagar: -${formatCurrency(pendingExpenseTotal)}`}
                             >
-                              {hideValues ? '•••' : `${hasOverdue ? '! ' : ''}-${Math.round(pendingExpenseTotal)}`}
+                              {hideValues
+                                ? '•••'
+                                : showPreciseCalendarValues
+                                  ? `${hasOverdue ? '! ' : ''}-${formatCurrency(pendingExpenseTotal).replace('R$', '').trim()}`
+                                  : `${hasOverdue ? '! ' : ''}-${Math.round(pendingExpenseTotal)}`}
                             </div>
                           )}
                           {paidExpenseTotal > 0 && (
@@ -3909,11 +4857,23 @@ export function PlanningCalendar() {
                               className="text-[9px] font-mono tabular-nums font-bold px-1 py-0.5 rounded bg-slate-500/15 text-slate-700 dark:text-slate-300 border border-slate-500/25 truncate"
                               title={`Despesas quitadas: -${formatCurrency(paidExpenseTotal)}`}
                             >
-                              {hideValues ? '•••' : `✓ -${Math.round(paidExpenseTotal)}`}
+                              {hideValues
+                                ? '•••'
+                                : showPreciseCalendarValues
+                                  ? `✓ -${formatCurrency(paidExpenseTotal).replace('R$', '').trim()}`
+                                  : `✓ -${Math.round(paidExpenseTotal)}`}
                             </div>
                           )}
+
+                          {/* Desktop preview label */}
                           {dayItems.length > 0 && (
-                            <p className="text-[8.5px] font-bold text-muted-foreground truncate px-0.5 tabular-nums">
+                            <p className="hidden md:block text-[8.5px] font-semibold text-muted-foreground truncate px-0.5">
+                              {dayItems[0].description.replace(/^\[Cart[ãa]o [^\]]+\]\s*/i, '').slice(0, 14)}
+                              {dayItems.length > 1 ? ` +${dayItems.length - 1}` : ''}
+                            </p>
+                          )}
+                          {dayItems.length > 0 && (
+                            <p className="md:hidden text-[8.5px] font-bold text-muted-foreground truncate px-0.5 tabular-nums">
                               {dayItems.length} {dayItems.length === 1 ? 'item' : 'itens'}
                             </p>
                           )}
@@ -3926,29 +4886,62 @@ export function PlanningCalendar() {
                 {/* Legend */}
                 <div className="flex flex-wrap items-center justify-between gap-2 pt-3 mt-3 border-t border-border/40 text-[10px] text-muted-foreground font-semibold">
                   <div className="flex flex-wrap items-center gap-3">
-                    <span className="inline-flex items-center gap-1">
-                      <span className="w-2 h-2 rounded-full bg-purple-500" /> Fechamento Cartão
-                    </span>
-                    <span className="inline-flex items-center gap-1">
-                      <span className="w-2 h-2 rounded-xs bg-purple-500 border border-foreground/40" /> Vencimento Cartão
-                    </span>
+                    <span>F· = Fechamento Cartão</span>
+                    <span>V· = Vencimento Cartão</span>
+                    {dailyCashflow.negativeDays.size > 0 && (
+                      <span className="inline-flex items-center gap-1 text-rose-600 dark:text-rose-400 font-bold">
+                        <AlertTriangle className="w-3 h-3" /> Risco saldo negativo
+                      </span>
+                    )}
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border border-emerald-500/35 font-extrabold">
+                    <span className="text-emerald-700 dark:text-emerald-300 font-extrabold">
                       ↑ + Receita
                     </span>
-                    <span className="px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30 font-extrabold">
+                    <span>·</span>
+                    <span className="text-amber-700 dark:text-amber-300 font-extrabold">
                       - A Pagar
                     </span>
-                    <span className="px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-700 dark:text-rose-300 border border-rose-500/35 font-extrabold">
-                      ! - Vencida
+                    <span>·</span>
+                    <span className="text-rose-700 dark:text-rose-300 font-extrabold">
+                      ! Vencida
                     </span>
-                    <span className="px-1.5 py-0.5 rounded bg-slate-500/15 text-slate-700 dark:text-slate-300 border border-slate-500/25 font-extrabold">
-                      ✓ - Paga
+                    <span>·</span>
+                    <span className="text-slate-700 dark:text-slate-300 font-extrabold">
+                      ✓ Paga
                     </span>
                   </div>
                 </div>
               </>
+            )}
+
+            {mainView === 'week' && (
+              <WeeklyPlanningView
+                selectedDayStr={selectedDayStr}
+                todayStr={todayStr}
+                itemsByDay={itemsByDay}
+                balanceByDate={dailyCashflow.balanceByDate}
+                expenseBudgets={expenseBudgets}
+                transactions={transactions}
+                reserveTransactions={reserveTransactions}
+                reserves={reserves}
+                cards={cards}
+                getCardById={getCardById}
+                formatCurrency={formatCurrency}
+                hideValues={hideValues}
+                onSelectDay={dStr => {
+                  setSelectedDayStr(dStr);
+                  const [y, m] = dStr.split('-').map(Number);
+                  if (y && m && `${y}-${String(m).padStart(2, '0')}` !== currentMonthKey) {
+                    navigateToMonth(new Date(y, m - 1, 1, 12, 0, 0), dStr);
+                  }
+                  setRightPanelTab('day');
+                }}
+                onAddForDay={dStr => handleOpenNewEntry('bill', dStr)}
+                onTogglePayItem={handleTogglePayItem}
+                onRescheduleItem={item => setShiftConfirmTarget({ mode: 'single', item })}
+                onEditItem={handleOpenEditItem}
+              />
             )}
 
             {mainView === 'list' && (
@@ -4218,6 +5211,14 @@ export function PlanningCalendar() {
                                   </Button>
                                   <button
                                     type="button"
+                                    onClick={() => setShiftConfirmTarget({ mode: 'single', item })}
+                                    className="p-1.5 rounded-lg text-muted-foreground hover:text-indigo-600 hover:bg-indigo-500/10 cursor-pointer"
+                                    title={item.isCard ? 'Adiar / Mudar fatura' : 'Reagendar vencimento'}
+                                  >
+                                    <CalendarPlus className="w-3.5 h-3.5" />
+                                  </button>
+                                  <button
+                                    type="button"
                                     onClick={() => setDuplicateConfirmTarget({ mode: 'single', item })}
                                     className="p-1.5 rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted cursor-pointer"
                                     title={item.isCard ? 'Copiar para próxima fatura (+1 mês)' : 'Copiar para o próximo mês'}
@@ -4253,7 +5254,7 @@ export function PlanningCalendar() {
             )}
 
             {mainView === 'installments' && (
-              <div className="space-y-3">
+              <div className="space-y-4">
                 {installmentGroups.length === 0 ? (
                   <div className="py-12 text-center space-y-2">
                     <Repeat className="w-8 h-8 text-muted-foreground/40 mx-auto" />
@@ -4265,103 +5266,224 @@ export function PlanningCalendar() {
                     </p>
                   </div>
                 ) : (
-                  <div className="space-y-2.5 max-h-[540px] overflow-y-auto pr-1 custom-scrollbar">
-                    {installmentGroups.map(group => {
-                      const cardObj = getCardById(group.cardId);
-                      const totalCount = group.items.length;
-                      const pct = Math.round((group.paidCount / totalCount) * 100);
-                      return (
-                        <div
-                          key={group.groupId}
-                          className="rounded-xl border border-border/70 bg-muted/15 p-3.5 space-y-2.5"
-                        >
-                          <div className="flex flex-wrap items-start justify-between gap-2">
-                            <div className="space-y-0.5 min-w-0">
-                              <div className="flex items-center gap-1.5 flex-wrap">
-                                {cardObj && (
-                                  <span
-                                    className="text-[9px] font-black text-white px-1.5 py-0.5 rounded"
-                                    style={{ backgroundColor: cardObj.color }}
-                                  >
-                                    {cardObj.name}
-                                  </span>
-                                )}
-                                <span className="text-[10px] font-bold text-muted-foreground">
-                                  {group.category}
-                                </span>
-                              </div>
-                              <p className="text-xs sm:text-sm font-black text-foreground truncate">
-                                {group.title}
-                              </p>
-                            </div>
+                  <>
+                    {/* Summary strip splitting Fixed Monthly vs Remaining Installments */}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 p-3 rounded-xl border border-border/70 bg-muted/20 text-xs">
+                      <div>
+                        <span className="text-[10px] font-bold uppercase text-muted-foreground block">
+                          Comprometido Mensal Fixo (Assinaturas)
+                        </span>
+                        <span className="text-sm sm:text-base font-black font-mono tabular-nums text-indigo-600 dark:text-indigo-400">
+                          {formatCurrency(splitInstallments.fixedMonthlyCommitment)} / mês
+                        </span>
+                      </div>
+                      <div className="sm:text-right">
+                        <span className="text-[10px] font-bold uppercase text-muted-foreground block">
+                          Saldo Restante em Parcelamentos
+                        </span>
+                        <span className="text-sm sm:text-base font-black font-mono tabular-nums text-amber-600 dark:text-amber-400">
+                          {formatCurrency(splitInstallments.totalInstallmentsRemaining)}
+                        </span>
+                      </div>
+                    </div>
 
-                            <div className="text-right shrink-0">
-                              <p className="text-xs font-black font-mono tabular-nums text-foreground">
-                                Total: {formatCurrency(group.totalAmount)}
-                              </p>
-                              <p className="text-[10.5px] font-bold font-mono tabular-nums text-amber-600 dark:text-amber-400">
-                                Falta: {formatCurrency(group.remainingAmount)}
-                              </p>
-                            </div>
+                    <div className="space-y-5 max-h-[540px] overflow-y-auto pr-1 custom-scrollbar">
+                      {splitInstallments.fixedInstallments.length > 0 && (
+                        <div className="space-y-2.5">
+                          <div className="flex items-center justify-between border-b border-border/50 pb-1.5">
+                            <h3 className="text-xs font-black uppercase tracking-wider text-foreground flex items-center gap-1.5">
+                              <Layers className="w-3.5 h-3.5 text-amber-500" />
+                              Compras Parceladas ({splitInstallments.fixedInstallments.length})
+                            </h3>
                           </div>
-
-                          <div className="space-y-1">
-                            <div className="flex items-center justify-between text-[10.5px] font-bold text-muted-foreground tabular-nums">
-                              <span>
-                                Progresso: <strong className="text-foreground">{group.paidCount}/{totalCount}</strong> pagas ({pct}%)
-                              </span>
-                              {group.nextPendingItem ? (
-                                <span>
-                                  Próx.:{' '}
-                                  <button
-                                    type="button"
-                                    onClick={() => jumpToDate(group.nextPendingItem!.dateStr)}
-                                    className="text-indigo-600 dark:text-indigo-400 hover:underline font-mono cursor-pointer"
-                                  >
-                                    {format(new Date(group.nextPendingItem.dateStr + 'T12:00:00'), 'dd/MM/yy')}
-                                  </button>
-                                </span>
-                              ) : (
-                                <span className="text-emerald-600 dark:text-emerald-400 font-black">Concluído</span>
-                              )}
-                            </div>
-                            <div className="h-2 w-full bg-muted rounded-full overflow-hidden">
+                          {splitInstallments.fixedInstallments.map(group => {
+                            const cardObj = getCardById(group.cardId);
+                            const totalCount = group.items.length;
+                            const pct = Math.round((group.paidCount / totalCount) * 100);
+                            return (
                               <div
-                                className="h-full bg-emerald-500 rounded-full transition-all"
-                                style={{ width: `${pct}%` }}
-                              />
-                            </div>
-                          </div>
-
-                          {group.pendingCount > 0 && (
-                            <div className="flex flex-wrap items-center justify-end gap-2 pt-1 border-t border-border/40">
-                              {group.nextPendingItem && (
-                                <Button
-                                  type="button"
-                                  size="sm"
-                                  variant="outline"
-                                  onClick={() => handleTogglePayItem(group.nextPendingItem!)}
-                                  className="h-7 rounded-lg text-[10.5px] font-bold cursor-pointer"
-                                >
-                                  Quitar Próxima ({formatCurrency(group.nextPendingItem.amount)})
-                                </Button>
-                              )}
-                              <Button
-                                type="button"
-                                size="sm"
-                                variant="outline"
-                                onClick={() => handleSettleInstallmentGroup(group.groupId)}
-                                className="h-7 rounded-lg text-[10.5px] font-extrabold border-emerald-500/35 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/20 cursor-pointer"
+                                key={group.groupId}
+                                className="rounded-xl border border-border/70 bg-muted/15 p-3.5 space-y-2.5"
                               >
-                                <CheckCircle2 className="w-3 h-3 mr-1" />
-                                Antecipar / Quitar {group.pendingCount} Restantes
-                              </Button>
-                            </div>
-                          )}
+                                <div className="flex flex-wrap items-start justify-between gap-2">
+                                  <div className="space-y-0.5 min-w-0">
+                                    <div className="flex items-center gap-1.5 text-[10px] font-semibold text-muted-foreground">
+                                      {cardObj && (
+                                        <span className="inline-flex items-center gap-1 font-extrabold text-foreground">
+                                          <span
+                                            className="w-2 h-2 rounded-full"
+                                            style={{ backgroundColor: cardObj.color }}
+                                          />
+                                          {cardObj.name}
+                                        </span>
+                                      )}
+                                      {cardObj && <span aria-hidden="true">·</span>}
+                                      <span>{group.category}</span>
+                                    </div>
+                                    <p className="text-xs sm:text-sm font-black text-foreground truncate">
+                                      {group.title}
+                                    </p>
+                                  </div>
+
+                                  <div className="text-right shrink-0">
+                                    <p className="text-xs font-black font-mono tabular-nums text-foreground">
+                                      Total: {formatCurrency(group.totalAmount)}
+                                    </p>
+                                    <p className="text-[10.5px] font-bold font-mono tabular-nums text-amber-600 dark:text-amber-400">
+                                      Falta: {formatCurrency(group.remainingAmount)}
+                                    </p>
+                                  </div>
+                                </div>
+
+                                <div className="space-y-1">
+                                  <div className="flex items-center justify-between text-[10.5px] font-bold text-muted-foreground tabular-nums">
+                                    <span>
+                                      Progresso: <strong className="text-foreground">{group.paidCount}/{totalCount}</strong> pagas ({pct}%)
+                                    </span>
+                                    {group.nextPendingItem ? (
+                                      <span>
+                                        Próx.:{' '}
+                                        <button
+                                          type="button"
+                                          onClick={() => jumpToDate(group.nextPendingItem!.dateStr)}
+                                          className="text-indigo-600 dark:text-indigo-400 hover:underline font-mono cursor-pointer"
+                                        >
+                                          {format(new Date(group.nextPendingItem.dateStr + 'T12:00:00'), 'dd/MM/yy')}
+                                        </button>
+                                      </span>
+                                    ) : (
+                                      <span className="text-emerald-600 dark:text-emerald-400 font-black">Concluído</span>
+                                    )}
+                                  </div>
+                                  <div className="h-2 w-full bg-muted rounded-full overflow-hidden">
+                                    <div
+                                      className="h-full bg-emerald-500 rounded-full transition-all"
+                                      style={{ width: `${pct}%` }}
+                                    />
+                                  </div>
+                                </div>
+
+                                {group.pendingCount > 0 && (
+                                  <div className="flex flex-wrap items-center justify-end gap-2 pt-1 border-t border-border/40">
+                                    {group.nextPendingItem && (
+                                      <Button
+                                        type="button"
+                                        size="sm"
+                                        variant="outline"
+                                        onClick={() => handleTogglePayItem(group.nextPendingItem!)}
+                                        className="h-7 rounded-lg text-[10.5px] font-bold cursor-pointer"
+                                      >
+                                        Quitar Próxima ({formatCurrency(group.nextPendingItem.amount)})
+                                      </Button>
+                                    )}
+                                    <Button
+                                      type="button"
+                                      size="sm"
+                                      variant="outline"
+                                      onClick={() => handleSettleInstallmentGroup(group.groupId)}
+                                      className="h-7 rounded-lg text-[10.5px] font-extrabold border-emerald-500/35 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/20 cursor-pointer"
+                                    >
+                                      <CheckCircle2 className="w-3 h-3 mr-1" />
+                                      Antecipar / Quitar {group.pendingCount} Restantes
+                                    </Button>
+                                  </div>
+                                )}
+                              </div>
+                            );
+                          })}
                         </div>
-                      );
-                    })}
-                  </div>
+                      )}
+
+                      {splitInstallments.autoSubscriptions.length > 0 && (
+                        <div className="space-y-2.5">
+                          <div className="flex items-center justify-between border-b border-border/50 pb-1.5">
+                            <h3 className="text-xs font-black uppercase tracking-wider text-foreground flex items-center gap-1.5">
+                              <Repeat className="w-3.5 h-3.5 text-indigo-500" />
+                              Contas &amp; Assinaturas Fixas ({splitInstallments.autoSubscriptions.length})
+                            </h3>
+                          </div>
+                          {splitInstallments.autoSubscriptions.map(group => {
+                            const cardObj = getCardById(group.cardId);
+                            const refItem = group.nextPendingItem || group.items[0];
+                            const freqLabel = getFrequencyLabel(refItem?.rawTx?.recurrence_frequency);
+                            return (
+                              <div
+                                key={group.groupId}
+                                className="rounded-xl border border-border/70 bg-card p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
+                              >
+                                <div className="min-w-0 space-y-0.5">
+                                  <div className="flex items-center gap-1.5 text-[10.5px] font-semibold text-muted-foreground">
+                                    {cardObj && (
+                                      <span className="inline-flex items-center gap-1 font-extrabold text-foreground">
+                                        <span
+                                          className="w-2 h-2 rounded-full"
+                                          style={{ backgroundColor: cardObj.color }}
+                                        />
+                                        {cardObj.name}
+                                      </span>
+                                    )}
+                                    {cardObj && <span aria-hidden="true">·</span>}
+                                    <span>{group.category}</span>
+                                    <span aria-hidden="true">·</span>
+                                    <span className="text-indigo-600 dark:text-indigo-400 font-bold">{freqLabel}</span>
+                                  </div>
+                                  <p className="text-xs sm:text-sm font-black text-foreground truncate">
+                                    {group.title}
+                                  </p>
+                                  {group.nextPendingItem && (
+                                    <p className="text-[10.5px] text-muted-foreground font-semibold">
+                                      Próximo ciclo:{' '}
+                                      <button
+                                        type="button"
+                                        onClick={() => jumpToDate(group.nextPendingItem!.dateStr)}
+                                        className="font-mono text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer"
+                                      >
+                                        {format(new Date(group.nextPendingItem.dateStr + 'T12:00:00'), 'dd/MM/yyyy')}
+                                      </button>
+                                    </p>
+                                  )}
+                                </div>
+
+                                <div className="flex items-center justify-between sm:justify-end gap-2 shrink-0">
+                                  <span
+                                    className={`font-mono tabular-nums font-black text-sm ${
+                                      group.kind === 'income'
+                                        ? 'text-emerald-600 dark:text-emerald-400'
+                                        : 'text-foreground'
+                                    }`}
+                                  >
+                                    {group.kind === 'income' ? '+' : ''}
+                                    {formatCurrency(refItem?.amount || 0)}
+                                  </span>
+                                  {group.nextPendingItem && (
+                                    <Button
+                                      type="button"
+                                      size="sm"
+                                      variant="outline"
+                                      onClick={() => handleTogglePayItem(group.nextPendingItem!)}
+                                      className="h-7 px-2.5 rounded-lg text-[10.5px] font-extrabold border-emerald-500/35 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 cursor-pointer"
+                                    >
+                                      {group.kind === 'income' ? 'Receber' : 'Quitar'}
+                                    </Button>
+                                  )}
+                                  {refItem && (
+                                    <button
+                                      type="button"
+                                      onClick={() => handleOpenEditItem(refItem)}
+                                      className="p-1.5 rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted cursor-pointer"
+                                      title="Editar regra recorrente"
+                                    >
+                                      <Edit2 className="w-3.5 h-3.5" />
+                                    </button>
+                                  )}
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  </>
                 )}
               </div>
             )}
@@ -4503,422 +5625,7 @@ export function PlanningCalendar() {
           </CardHeader>
 
           <CardContent className="p-4 flex-1 flex flex-col justify-between space-y-4">
-            {rightPanelTab === 'day' && (
-              <>
-                {selectedDayItems.length === 0 ? (
-                  <div className="py-10 text-center space-y-2.5">
-                    <Sparkles className="w-8 h-8 text-muted-foreground/40 mx-auto" />
-                    <p className="text-xs font-bold text-muted-foreground">
-                      Nenhuma conta, receita ou fatura nesta data.
-                    </p>
-                    <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        onClick={() => handleOpenNewEntry('card', selectedDayStr)}
-                        className="h-8 rounded-xl text-[11px] font-bold cursor-pointer"
-                      >
-                        + Cartão
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        onClick={() => handleOpenNewEntry('bill', selectedDayStr)}
-                        className="h-8 rounded-xl text-[11px] font-bold cursor-pointer"
-                      >
-                        + Conta
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        onClick={() => handleOpenNewEntry('income', selectedDayStr)}
-                        className="h-8 rounded-xl text-[11px] font-bold cursor-pointer"
-                      >
-                        + Receita
-                      </Button>
-                    </div>
-                  </div>
-                ) : (
-                  <div className="space-y-3">
-                    {/* Resumo Financeiro do Dia Selecionado */}
-                    <div
-                      className={`rounded-xl border p-3 space-y-2 ${
-                        selectedDaySummary.allSettled
-                          ? 'border-sky-500/35 bg-sky-500/[0.05]'
-                          : selectedDaySummary.overdueCount > 0
-                            ? 'border-rose-500/35 bg-rose-500/[0.05]'
-                            : 'border-border/70 bg-muted/20'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span
-                          className={`inline-flex items-center gap-1.5 text-[10.5px] font-extrabold uppercase tracking-wider ${
-                            selectedDaySummary.allSettled
-                              ? 'text-sky-600 dark:text-sky-400'
-                              : selectedDaySummary.overdueCount > 0
-                                ? 'text-rose-600 dark:text-rose-400'
-                                : selectedDaySummary.realPendingCount === 0 && selectedDaySummary.projectedCount > 0
-                                  ? 'text-violet-600 dark:text-violet-400'
-                                  : 'text-amber-600 dark:text-amber-400'
-                          }`}
-                        >
-                          {selectedDaySummary.allSettled ? (
-                            <>
-                              <CheckCircle2 className="w-3.5 h-3.5" /> Tudo quitado no dia
-                            </>
-                          ) : selectedDaySummary.overdueCount > 0 ? (
-                            <>
-                              <AlertTriangle className="w-3.5 h-3.5" /> {selectedDaySummary.realPendingCount} pendência(s) em atraso
-                            </>
-                          ) : selectedDaySummary.realPendingCount === 0 && selectedDaySummary.projectedCount > 0 ? (
-                            <>
-                              <Repeat className="w-3.5 h-3.5" /> {selectedDaySummary.projectedCount} provisão(ões) recorrente(s)
-                            </>
-                          ) : (
-                            <>
-                              <Clock className="w-3.5 h-3.5" /> {selectedDaySummary.realPendingCount} de {selectedDayItems.length - selectedDaySummary.projectedCount} pendente(s)
-                              {selectedDaySummary.projectedCount > 0 ? ` + ${selectedDaySummary.projectedCount} prov.` : ''}
-                            </>
-                          )}
-                        </span>
-                        <span className="text-[10px] font-bold text-muted-foreground tabular-nums">
-                          {selectedDayItems.length} {selectedDayItems.length === 1 ? 'lançamento' : 'lançamentos'}
-                        </span>
-                      </div>
-
-                      <div className="flex flex-wrap items-end justify-between gap-3 pt-1 border-t border-border/40">
-                        {selectedDaySummary.totalExpenses > 0 && (
-                          <div>
-                            <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground block">
-                              Total Saídas do Dia
-                            </span>
-                            <span className="text-base font-black font-mono tabular-nums text-rose-600 dark:text-rose-400">
-                              -{formatCurrency(selectedDaySummary.totalExpenses)}
-                            </span>
-                          </div>
-                        )}
-
-                        {selectedDaySummary.totalIncomes > 0 && (
-                          <div>
-                            <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground block">
-                              Total Entradas
-                            </span>
-                            <span className="text-base font-black font-mono tabular-nums text-emerald-600 dark:text-emerald-400">
-                              +{formatCurrency(selectedDaySummary.totalIncomes)}
-                            </span>
-                          </div>
-                        )}
-
-                        <div className="text-right ml-auto space-y-0.5 text-[10.5px] font-bold tabular-nums">
-                          {selectedDaySummary.paidExpenses > 0 && (
-                            <p className="text-slate-600 dark:text-slate-300 font-mono">
-                              Quitado: -{formatCurrency(selectedDaySummary.paidExpenses)}
-                            </p>
-                          )}
-                          {selectedDaySummary.pendingExpenses > 0 && (
-                            <p className="text-amber-600 dark:text-amber-400 font-mono">
-                              A pagar: -{formatCurrency(selectedDaySummary.pendingExpenses)}
-                            </p>
-                          )}
-                          {selectedDaySummary.totalIncomes > 0 && selectedDaySummary.totalExpenses > 0 && (
-                            <p
-                              className={`font-mono font-black ${
-                                selectedDaySummary.netDay >= 0
-                                  ? 'text-emerald-600 dark:text-emerald-400'
-                                  : 'text-rose-600 dark:text-rose-400'
-                              }`}
-                            >
-                              Saldo: {selectedDaySummary.netDay >= 0 ? '+' : ''}
-                              {formatCurrency(selectedDaySummary.netDay)}
-                            </p>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-
-                    {selectedDayPendingExpenses.length > 1 && (
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        onClick={handleSettleDayPending}
-                        className="w-full h-8 rounded-xl text-[11px] font-extrabold border-emerald-500/35 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/20 cursor-pointer"
-                      >
-                        <CheckCircle2 className="w-3.5 h-3.5 mr-1.5" />
-                        Quitar Todas do Dia ({formatCurrency(selectedDayPendingExpenses.reduce((s, i) => s + i.amount, 0))})
-                      </Button>
-                    )}
-
-                    {/* Lista Refinada dos Lançamentos do Dia */}
-                    <div className="rounded-xl border border-border/70 bg-card divide-y divide-border/50 max-h-[390px] overflow-y-auto custom-scrollbar">
-                      {selectedDayItems.map(item => {
-                        const cardObj = getCardById(item.cardId);
-                        const isProjected = Boolean(item.isProjectedRecurring);
-                        const isOverdue =
-                          !isProjected &&
-                          item.kind === 'expense' &&
-                          item.paymentStatus === 'pending' &&
-                          item.dateStr < todayStr;
-                        const isPaid = !isProjected && item.paymentStatus === 'paid';
-                        const stripeClass = isProjected
-                          ? 'border-l-violet-500 bg-violet-500/[0.05]'
-                          : item.kind === 'income'
-                            ? 'border-l-emerald-500 bg-emerald-500/[0.04]'
-                            : isPaid
-                              ? 'border-l-slate-400 dark:border-l-slate-500'
-                              : isOverdue
-                                ? 'border-l-rose-500 bg-rose-500/[0.04]'
-                                : 'border-l-amber-500';
-
-                        return (
-                          <div
-                            key={item.id}
-                            className={`p-3 border-l-[3px] transition-colors hover:bg-muted/20 ${stripeClass}`}
-                          >
-                            <div className="flex items-start justify-between gap-2.5">
-                              <div className="min-w-0 flex-1 space-y-0.5">
-                                <div className="flex items-center gap-1.5 flex-wrap text-[10px]">
-                                  {isProjected && (
-                                    <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded border border-dashed border-violet-500/50 bg-violet-500/15 text-violet-700 dark:text-violet-300 font-black text-[9px]">
-                                      ⏳ Provisão Recorrente
-                                    </span>
-                                  )}
-                                  {item.kind === 'income' ? (
-                                    <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 font-extrabold text-[9.5px]">
-                                      ↑ Receita
-                                    </span>
-                                  ) : (
-                                    <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-rose-500/12 text-rose-700 dark:text-rose-300 font-extrabold text-[9.5px]">
-                                      ↓ Despesa
-                                    </span>
-                                  )}
-                                  {cardObj && (
-                                    <span className="inline-flex items-center gap-1 font-extrabold text-foreground">
-                                      <span
-                                        className="w-2 h-2 rounded-full shrink-0"
-                                        style={{ backgroundColor: cardObj.color }}
-                                      />
-                                      <span>{cardObj.name}</span>
-                                      <span className="text-muted-foreground/50">•</span>
-                                    </span>
-                                  )}
-                                  {item.isReserveTx && (
-                                    <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-amber-500/12 text-amber-700 dark:text-amber-300 font-extrabold text-[9px]">
-                                      🐷 {reserveLookup[item.rawTx?.reserve_id]?.name || 'Reserva'}
-                                    </span>
-                                  )}
-                                  {isAutoRenewRecurring(item.rawTx) && (
-                                    <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-indigo-500/12 text-indigo-700 dark:text-indigo-300 font-extrabold text-[9px]">
-                                      🔄 {getFrequencyShortLabel(item.rawTx?.recurrence_frequency)}
-                                    </span>
-                                  )}
-                                  <span className="font-semibold text-muted-foreground truncate">
-                                    {item.category}
-                                  </span>
-                                  {item.timeStr && (
-                                    <span className="inline-flex items-center gap-0.5 font-mono tabular-nums text-[9.5px] font-bold text-muted-foreground bg-muted/70 px-1.5 py-0.5 rounded">
-                                      <Clock className="w-2.5 h-2.5" />
-                                      {item.timeStr}
-                                    </span>
-                                  )}
-                                  {!isProjected && item.installmentNumber && item.installmentTotal && (
-                                    <span className="font-mono tabular-nums text-[9.5px] font-bold text-muted-foreground bg-muted/60 px-1 rounded">
-                                      {item.installmentNumber}/{item.installmentTotal}
-                                    </span>
-                                  )}
-                                </div>
-
-                                <p className="text-xs font-black text-foreground leading-snug break-words">
-                                  {item.description}
-                                </p>
-
-                                {isProjected && item.projectedFromItem && (
-                                  <p className="text-[10px] text-violet-700 dark:text-violet-300 font-semibold leading-snug">
-                                    Previsão automática — será gerada ao quitar a conta de{' '}
-                                    <strong>{format(parseLocalDate(item.projectedFromItem.dateStr), 'dd/MM/yyyy')}</strong>.
-                                  </p>
-                                )}
-                              </div>
-
-                              <div className="text-right shrink-0 space-y-0.5">
-                                <span
-                                  className={`block text-sm font-black font-mono tabular-nums ${
-                                    isProjected
-                                      ? item.kind === 'income'
-                                        ? 'text-teal-600 dark:text-teal-400'
-                                        : 'text-violet-600 dark:text-violet-400'
-                                      : item.kind === 'income'
-                                        ? 'text-emerald-600 dark:text-emerald-400'
-                                        : isPaid
-                                          ? 'text-slate-600 dark:text-slate-300'
-                                          : 'text-rose-600 dark:text-rose-400'
-                                  }`}
-                                >
-                                  {item.kind === 'income' ? '+' : '-'}
-                                  {formatCurrency(item.amount)}
-                                </span>
-                                <span
-                                  className={`inline-flex items-center gap-1 text-[9.5px] font-extrabold ${
-                                    isProjected
-                                      ? 'text-violet-600 dark:text-violet-400'
-                                      : item.kind === 'income'
-                                        ? 'text-emerald-600 dark:text-emerald-400'
-                                        : isPaid
-                                          ? 'text-slate-600 dark:text-slate-300'
-                                          : isOverdue
-                                            ? 'text-rose-600 dark:text-rose-400'
-                                            : 'text-amber-600 dark:text-amber-400'
-                                  }`}
-                                >
-                                  {isProjected ? (
-                                    <>
-                                      <Repeat className="w-2.5 h-2.5" /> Previsão
-                                    </>
-                                  ) : isPaid ? (
-                                    <>
-                                      <CheckCircle2 className="w-2.5 h-2.5" />
-                                      {item.kind === 'income' ? 'Recebida' : 'Quitado'}
-                                    </>
-                                  ) : isOverdue ? (
-                                    <>
-                                      <AlertTriangle className="w-2.5 h-2.5" /> Vencida
-                                    </>
-                                  ) : (
-                                    <>
-                                      <Clock className="w-2.5 h-2.5" />
-                                      {item.kind === 'income' ? 'A receber' : 'A pagar'}
-                                    </>
-                                  )}
-                                </span>
-                              </div>
-                            </div>
-
-                            {isProjected ? (
-                              <div className="flex items-center justify-between gap-2 pt-2 mt-2 border-t border-dashed border-violet-500/25">
-                                {item.projectedFromItem && (
-                                  <Button
-                                    type="button"
-                                    size="sm"
-                                    variant="outline"
-                                    onClick={() => jumpToDate(item.projectedFromItem!.dateStr)}
-                                    className="h-7 px-2.5 rounded-lg text-[10.5px] font-extrabold border-violet-500/35 bg-violet-500/10 text-violet-700 dark:text-violet-300 hover:bg-violet-500/20 cursor-pointer"
-                                  >
-                                    Ir p/ Lançamento Atual ({format(parseLocalDate(item.projectedFromItem.dateStr), 'dd/MM')})
-                                  </Button>
-                                )}
-                                <button
-                                  type="button"
-                                  onClick={() => handleOpenEditItem(item.projectedFromItem || item)}
-                                  className="px-2 py-1 rounded-lg text-[10.5px] font-bold text-muted-foreground hover:text-foreground hover:bg-muted transition-colors inline-flex items-center gap-1 cursor-pointer ml-auto"
-                                  title="Editar recorrência"
-                                >
-                                  <Edit2 className="w-3 h-3" /> Editar regra
-                                </button>
-                              </div>
-                            ) : (
-                              <div className="flex items-center justify-between gap-2 pt-2 mt-2 border-t border-border/35">
-                                <Button
-                                  type="button"
-                                  size="sm"
-                                  variant="outline"
-                                  onClick={() => handleTogglePayItem(item)}
-                                  className={`h-7 px-2.5 rounded-lg text-[10.5px] font-extrabold cursor-pointer ${
-                                    item.paymentStatus === 'pending'
-                                      ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/20'
-                                      : 'text-muted-foreground hover:text-foreground'
-                                  }`}
-                                >
-                                  {item.paymentStatus === 'pending'
-                                    ? item.kind === 'income'
-                                      ? 'Confirmar Entrada'
-                                      : 'Quitar'
-                                    : 'Reabrir'}
-                                </Button>
-
-                                <div className="flex items-center gap-0.5">
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      setShiftConfirmTarget({ mode: 'single', item, deltaMonths: 1 })
-                                    }
-                                    className="p-1.5 rounded-lg text-muted-foreground hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-indigo-500/10 transition-colors cursor-pointer"
-                                    title={
-                                      item.isCard
-                                        ? 'Mandar para próxima fatura (+1 mês)'
-                                        : 'Adiar para próximo mês (+1 mês)'
-                                    }
-                                  >
-                                    <CalendarPlus className="w-3.5 h-3.5" />
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => setDuplicateConfirmTarget({ mode: 'single', item })}
-                                    className="p-1.5 rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted transition-colors cursor-pointer"
-                                    title={item.isCard ? 'Copiar para próxima fatura (+1 mês)' : 'Copiar para o próximo mês'}
-                                  >
-                                    <Copy className="w-3.5 h-3.5" />
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => handleOpenEditItem(item)}
-                                    className="p-1.5 rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted transition-colors cursor-pointer"
-                                    title="Editar"
-                                  >
-                                    <Edit2 className="w-3.5 h-3.5" />
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => handleRequestDeleteItem(item)}
-                                    className="p-1.5 rounded-lg text-muted-foreground hover:text-rose-500 hover:bg-rose-500/10 transition-colors cursor-pointer"
-                                    title="Excluir"
-                                  >
-                                    <Trash2 className="w-3.5 h-3.5" />
-                                  </button>
-                                </div>
-                              </div>
-                            )}
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
-                )}
-
-                <div className="pt-3 border-t border-border/40 space-y-1 text-[11px] text-muted-foreground font-semibold tabular-nums">
-                  {selectedDaySummary.totalIncomes > 0 && (
-                    <div className="flex items-center justify-between text-emerald-600 dark:text-emerald-400">
-                      <span>Receitas do dia:</span>
-                      <span className="font-mono font-black">
-                        +{formatCurrency(selectedDaySummary.totalIncomes)}
-                      </span>
-                    </div>
-                  )}
-                  {selectedDaySummary.totalExpenses > 0 && (
-                    <div className="flex items-center justify-between text-rose-600 dark:text-rose-400">
-                      <span>Despesas do dia:</span>
-                      <span className="font-mono font-black">
-                        -{formatCurrency(selectedDaySummary.totalExpenses)}
-                      </span>
-                    </div>
-                  )}
-                  <div className="flex items-center justify-between">
-                    <span>Despesas no mês ({viewedMonthLabel}):</span>
-                    <span className="font-mono font-bold text-foreground">
-                      {formatCurrency(monthItems.filter(i => i.kind === 'expense').reduce((s, i) => s + i.amount, 0))}
-                    </span>
-                  </div>
-                  <div className="flex items-center justify-between text-[10.5px]">
-                    <span>Total Pendente (Geral):</span>
-                    <span className="font-mono font-black text-indigo-600 dark:text-indigo-400">
-                      {formatCurrency(globalPendingSummary.totalPendingAll)}
-                    </span>
-                  </div>
-                </div>
-              </>
-            )}
+            {rightPanelTab === 'day' && renderDayInspectorContent()}
 
             {rightPanelTab === 'pending' && (
               <>
@@ -6821,120 +7528,61 @@ export function PlanningCalendar() {
         </DialogContent>
       </Dialog>
 
-      {/* Modal: Confirmação de Envio para Próxima Fatura / Próximo Mês */}
-      <Dialog open={shiftConfirmTarget !== null} onOpenChange={open => !open && !confirmingShift && setShiftConfirmTarget(null)}>
-        <DialogContent className="max-w-md rounded-3xl">
-          <DialogHeader>
-            <DialogTitle className="text-base font-black flex items-center gap-2 text-indigo-600 dark:text-indigo-400">
-              <CalendarPlus className="w-5 h-5" />
-              {shiftConfirmTarget?.mode === 'batch'
-                ? `Enviar ${shiftConfirmTarget.items.length} Lançamento(s) para o Próximo Mês?`
-                : shiftConfirmTarget?.item.isCard
-                  ? 'Mandar para Próxima Fatura?'
-                  : 'Adiar para o Próximo Mês?'}
-            </DialogTitle>
-            <DialogDescription className="text-xs">
-              {shiftConfirmTarget?.mode === 'single'
-                ? shiftConfirmTarget.item.isCard
-                  ? 'Este lançamento será removido da fatura atual e transferido para a fatura do próximo mês.'
-                  : 'O vencimento deste lançamento será alterado em +1 mês.'
-                : 'Todos os lançamentos selecionados terão seu vencimento transferido em +1 mês.'}
-            </DialogDescription>
-          </DialogHeader>
+      {/* Modal: Reagendamento Flexível (+7 dias, +14 dias, +1 mês ou data exata) */}
+      <RescheduleModal
+        target={shiftConfirmTarget}
+        confirming={confirmingShift}
+        getCardById={getCardById}
+        formatCurrency={formatCurrency}
+        onClose={() => setShiftConfirmTarget(null)}
+        onConfirm={handleConfirmReschedule}
+      />
 
-          {shiftConfirmTarget?.mode === 'single' && (() => {
-            const target = shiftConfirmTarget.item;
-            const nextDateStr = calculateNextOccurrence(target.dateStr, 'monthly', shiftConfirmTarget.deltaMonths);
-            const cardObj = getCardById(target.cardId);
-            return (
-              <div className="rounded-xl border border-border/70 bg-muted/20 p-3.5 space-y-2.5 text-xs">
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    {cardObj && (
-                      <span
-                        className="inline-block text-[9px] font-black text-white px-1.5 py-0.5 rounded mb-1"
-                        style={{ backgroundColor: cardObj.color }}
-                      >
-                        {cardObj.name}
-                      </span>
-                    )}
-                    <p className="font-black text-foreground break-words">{target.description}</p>
-                    <p className="text-[11px] text-muted-foreground font-semibold">{target.category}</p>
-                  </div>
-                  <span className="font-mono tabular-nums font-black text-sm text-foreground shrink-0">
-                    {formatCurrency(target.amount)}
-                  </span>
-                </div>
+      {/* Modal: Raio-X da Fatura do Cartão */}
+      <CardInvoiceModal
+        card={invoiceInspectCard}
+        currentMonth={currentMonth}
+        todayStr={todayStr}
+        items={calendarPlannedItems}
+        invoiceStats={invoiceInspectCard ? cardInvoices[invoiceInspectCard.id] : undefined}
+        formatCurrency={formatCurrency}
+        onClose={() => setInvoiceInspectCard(null)}
+        onAddPurchase={cardId => handleOpenNewEntry('card', undefined, cardId)}
+        onSettleInvoice={handleSettleCardInvoice}
+        onDuplicateInvoice={handleRequestDuplicateCardInvoice}
+        onTogglePayItem={handleTogglePayItem}
+        onRescheduleItem={item => setShiftConfirmTarget({ mode: 'single', item })}
+        onEditItem={handleOpenEditItem}
+      />
 
-                <div className="flex items-center justify-between gap-2 pt-2 border-t border-border/50 text-[11px] font-bold">
-                  <div>
-                    <span className="text-[9.5px] uppercase text-muted-foreground block">Atual</span>
-                    <span className="font-mono tabular-nums text-foreground">
-                      {format(new Date(target.dateStr + 'T12:00:00'), "dd/MM/yyyy (MMM)", { locale: ptBR })}
-                    </span>
-                  </div>
-                  <ArrowRight className="w-4 h-4 text-indigo-500 shrink-0" />
-                  <div className="text-right">
-                    <span className="text-[9.5px] uppercase text-indigo-600 dark:text-indigo-400 block">
-                      {target.isCard ? 'Próxima Fatura' : 'Novo Vencimento'}
-                    </span>
-                    <span className="font-mono tabular-nums text-indigo-600 dark:text-indigo-400 font-black">
-                      {format(new Date(nextDateStr + 'T12:00:00'), "dd/MM/yyyy (MMM)", { locale: ptBR })}
-                    </span>
-                  </div>
-                </div>
+      {/* Mobile Day Inspector Drawer (Aberto ao tocar em um dia no celular) */}
+      <Dialog open={mobileDayDrawerOpen} onOpenChange={setMobileDayDrawerOpen}>
+        <DialogContent className="max-w-md rounded-2xl max-h-[88vh] flex flex-col p-0 overflow-hidden lg:hidden">
+          <DialogHeader className="p-4 border-b border-border/60 shrink-0">
+            <div className="flex items-center justify-between gap-2 pr-6">
+              <div>
+                <DialogTitle className="text-base font-black text-foreground capitalize">
+                  {format(new Date(selectedDayStr + 'T12:00:00'), "dd 'de' MMMM · EEEE", { locale: ptBR })}
+                </DialogTitle>
+                <DialogDescription className="text-xs">
+                  Detalhes e ações do dia selecionado
+                </DialogDescription>
               </div>
-            );
-          })()}
-
-          {shiftConfirmTarget?.mode === 'batch' && (
-            <div className="rounded-xl border border-border/70 bg-muted/20 p-3 space-y-2 text-xs">
-              <div className="flex items-center justify-between font-bold">
-                <span className="text-muted-foreground">Itens selecionados:</span>
-                <span className="font-mono tabular-nums font-black text-foreground">
-                  {shiftConfirmTarget.items.length} ({formatCurrency(shiftConfirmTarget.items.reduce((s, i) => s + i.amount, 0))})
-                </span>
-              </div>
-              <div className="max-h-36 overflow-y-auto divide-y divide-border/40 border-t border-border/40 pt-1">
-                {shiftConfirmTarget.items.slice(0, 6).map(item => (
-                  <div key={item.id} className="py-1.5 flex items-center justify-between gap-2 text-[11px]">
-                    <span className="truncate font-semibold text-foreground">{item.description}</span>
-                    <span className="font-mono tabular-nums font-bold text-muted-foreground shrink-0">
-                      {formatCurrency(item.amount)}
-                    </span>
-                  </div>
-                ))}
-                {shiftConfirmTarget.items.length > 6 && (
-                  <p className="pt-1.5 text-[10.5px] font-bold text-muted-foreground">
-                    + {shiftConfirmTarget.items.length - 6} outro(s) item(ns)
-                  </p>
-                )}
-              </div>
+              <Button
+                type="button"
+                size="sm"
+                onClick={() => {
+                  setMobileDayDrawerOpen(false);
+                  handleOpenNewEntry('bill', selectedDayStr);
+                }}
+                className="h-8 rounded-xl text-[11px] font-black cursor-pointer shrink-0"
+              >
+                <Plus className="w-3.5 h-3.5 mr-1" /> Agendar
+              </Button>
             </div>
-          )}
-
-          <div className="flex justify-end gap-2 pt-2">
-            <Button
-              type="button"
-              variant="outline"
-              disabled={confirmingShift}
-              onClick={() => setShiftConfirmTarget(null)}
-              className="rounded-xl text-xs font-bold cursor-pointer"
-            >
-              Cancelar
-            </Button>
-            <Button
-              type="button"
-              disabled={confirmingShift}
-              onClick={handleConfirmShiftTarget}
-              className="rounded-xl text-xs font-black bg-indigo-600 hover:bg-indigo-700 text-white cursor-pointer"
-            >
-              {confirmingShift
-                ? 'Transferindo...'
-                : shiftConfirmTarget?.mode === 'single' && shiftConfirmTarget.item.isCard
-                  ? 'Confirmar Envio p/ Próxima Fatura'
-                  : 'Confirmar Transferência'}
-            </Button>
+          </DialogHeader>
+          <div className="flex-1 overflow-y-auto p-4 space-y-4 custom-scrollbar">
+            {renderDayInspectorContent()}
           </div>
         </DialogContent>
       </Dialog>
