@@ -283,16 +283,24 @@ export function WeeklyPlanningView({
                   {cardsClosingToday.map(c => (
                     <span
                       key={`wk-close-${c.id}`}
-                      className="text-[10px] font-bold text-muted-foreground"
+                      className="inline-flex items-center gap-1 text-[10px] font-bold text-muted-foreground"
                     >
+                      <span
+                        className="w-2 h-2 rounded-[2px] shrink-0"
+                        style={{ backgroundColor: c.color }}
+                      />
                       Fecha {c.name}
                     </span>
                   ))}
                   {cardsDueToday.map(c => (
                     <span
                       key={`wk-due-${c.id}`}
-                      className="text-[10px] font-extrabold text-purple-600 dark:text-purple-400"
+                      className="inline-flex items-center gap-1 text-[10px] font-extrabold text-foreground"
                     >
+                      <span
+                        className="w-2 h-2 rounded-full shrink-0"
+                        style={{ backgroundColor: c.color }}
+                      />
                       Vence {c.name}
                     </span>
                   ))}
