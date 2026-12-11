@@ -1,17 +1,7 @@
+import React, { Suspense, lazy, useEffect, useState } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { Toaster } from './components/ui/sonner';
-import { Login } from './pages/Login';
-import { Dashboard } from './pages/Dashboard';
-import { History } from './pages/History';
-import { AddTransaction } from './pages/AddTransaction';
-import { Profile } from './pages/Profile';
-import { Reserves } from './pages/Reserves';
-import { Investments } from './pages/Investments';
-import Admin from './pages/Admin';
-import FreightQuotePage from './pages/FreightQuote';
-import { PlanningCalendar } from './pages/PlanningCalendar';
 import { DataProvider } from './contexts/DataContext';
-import React, { useEffect, useState } from 'react';
 import { supabase } from './lib/supabase';
 import { Session } from '@supabase/supabase-js';
 import { setCachedUser, getEffectiveUser } from './lib/authUtils';
@@ -21,6 +11,69 @@ import { ErrorBoundary } from './components/ErrorBoundary';
 import { ScrollManager } from './components/ScrollManager';
 import { DebugConsoleModal } from './components/DebugConsoleModal';
 import { BiometricAppLock } from './components/BiometricAppLock';
+
+// Retry wrapper for lazy-loaded route chunks after dev server restarts or new deploys
+function lazyWithRetry<T extends React.ComponentType<any>>(
+  factory: () => Promise<{ default: T }>,
+  chunkName: string
+) {
+  return lazy(async () => {
+    try {
+      return await factory();
+    } catch (err) {
+      const key = `motogestao_chunk_retry_${chunkName}`;
+      try {
+        const last = Number(sessionStorage.getItem(key) || '0');
+        if (Date.now() - last > 20000) {
+          sessionStorage.setItem(key, String(Date.now()));
+          if ('caches' in window) {
+            const keys = await caches.keys();
+            await Promise.all(keys.map(k => caches.delete(k)));
+          }
+          window.location.reload();
+        }
+      } catch {
+        // fallback to throwing so ErrorBoundary displays a clean error card
+      }
+      throw err;
+    }
+  });
+}
+
+const Login = lazyWithRetry(
+  () => import('./pages/Login').then(m => ({ default: m.Login })),
+  'login'
+);
+const Dashboard = lazyWithRetry(
+  () => import('./pages/Dashboard').then(m => ({ default: m.Dashboard })),
+  'dashboard'
+);
+const History = lazyWithRetry(
+  () => import('./pages/History').then(m => ({ default: m.History })),
+  'history'
+);
+const AddTransaction = lazyWithRetry(
+  () => import('./pages/AddTransaction').then(m => ({ default: m.AddTransaction })),
+  'add-transaction'
+);
+const Profile = lazyWithRetry(
+  () => import('./pages/Profile').then(m => ({ default: m.Profile })),
+  'profile'
+);
+const Reserves = lazyWithRetry(
+  () => import('./pages/Reserves').then(m => ({ default: m.Reserves })),
+  'reserves'
+);
+const Investments = lazyWithRetry(
+  () => import('./pages/Investments').then(m => ({ default: m.Investments })),
+  'investments'
+);
+const Admin = lazyWithRetry(() => import('./pages/Admin'), 'admin');
+const FreightQuotePage = lazyWithRetry(() => import('./pages/FreightQuote'), 'freight');
+const PlanningCalendar = lazyWithRetry(
+  () => import('./pages/PlanningCalendar').then(m => ({ default: m.PlanningCalendar })),
+  'planning'
+);
 
 // Auth guard outside App to prevent recreation
 const PrivateRoute = ({ session, children }: { session: Session | null; children: React.ReactNode }) => {
@@ -38,7 +91,19 @@ export default function App() {
   useEffect(() => {
     const initAuth = async () => {
       try {
-        const { data: { session }, error } = await supabase.auth.getSession();
+        const sessionResult = await Promise.race([
+          supabase.auth.getSession(),
+          new Promise<{ data: { session: null }; error: Error }>(resolve =>
+            setTimeout(
+              () => resolve({ data: { session: null }, error: new Error('Session timeout') }),
+              4000
+            )
+          ),
+        ]);
+        const {
+          data: { session },
+          error,
+        } = sessionResult;
         if (error) {
           console.warn('[Finanças Pro - Auth Error] Error getting initial session:', error);
         }
@@ -149,36 +214,38 @@ export default function App() {
         {loading ? (
           <PageLoadingFallback />
         ) : (
-          <Routes>
-            <Route path="/login" element={!session ? <Login /> : <Navigate to="/" replace />} />
-            
-            {/* Authenticated Layout and Application Routes */}
-            <Route
-              element={
-                <PrivateRoute session={session}>
-                  <DataProvider key={session?.user?.id || 'anon'} userId={session?.user?.id}>
-                    <MainLayout />
-                  </DataProvider>
-                </PrivateRoute>
-              }
-            >
-              <Route path="/" element={<Dashboard />} />
-              <Route path="/history" element={<History />} />
-              <Route path="/add" element={<AddTransaction />} />
-              <Route path="/add-transaction" element={<AddTransaction />} />
-              <Route path="/freight" element={<FreightQuotePage />} />
-              <Route path="/planning" element={<PlanningCalendar />} />
-              <Route path="/reserves" element={<Reserves />} />
-              <Route path="/vehicles" element={<Navigate to="/freight?tab=vehicles" replace />} />
-              <Route path="/vehicles/*" element={<Navigate to="/freight?tab=vehicles" replace />} />
-              <Route path="/investments" element={<Investments />} />
-              <Route path="/admin" element={<Admin />} />
-              <Route path="/profile" element={<Profile />} />
-            </Route>
+          <Suspense fallback={<PageLoadingFallback />}>
+            <Routes>
+              <Route path="/login" element={!session ? <Login /> : <Navigate to="/" replace />} />
+              
+              {/* Authenticated Layout and Application Routes */}
+              <Route
+                element={
+                  <PrivateRoute session={session}>
+                    <DataProvider key={session?.user?.id || 'anon'} userId={session?.user?.id}>
+                      <MainLayout />
+                    </DataProvider>
+                  </PrivateRoute>
+                }
+              >
+                <Route path="/" element={<Dashboard />} />
+                <Route path="/history" element={<History />} />
+                <Route path="/add" element={<AddTransaction />} />
+                <Route path="/add-transaction" element={<AddTransaction />} />
+                <Route path="/freight" element={<FreightQuotePage />} />
+                <Route path="/planning" element={<PlanningCalendar />} />
+                <Route path="/reserves" element={<Reserves />} />
+                <Route path="/vehicles" element={<Navigate to="/freight?tab=vehicles" replace />} />
+                <Route path="/vehicles/*" element={<Navigate to="/freight?tab=vehicles" replace />} />
+                <Route path="/investments" element={<Investments />} />
+                <Route path="/admin" element={<Admin />} />
+                <Route path="/profile" element={<Profile />} />
+              </Route>
 
-            {/* Fallback to root */}
-            <Route path="*" element={<Navigate to="/" replace />} />
-          </Routes>
+              {/* Fallback to root */}
+              <Route path="*" element={<Navigate to="/" replace />} />
+            </Routes>
+          </Suspense>
         )}
         <Toaster position="top-center" richColors />
         {session?.user && (
@@ -189,4 +256,3 @@ export default function App() {
     </ErrorBoundary>
   );
 }
-

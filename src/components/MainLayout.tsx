@@ -83,7 +83,10 @@ export function MainLayout({ children }: { children?: React.ReactNode }) {
     try {
       const stored = localStorage.getItem('app_bottom_nav_slots_v2');
       if (stored) {
-        return JSON.parse(stored);
+        const parsed = JSON.parse(stored);
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+          return parsed;
+        }
       }
     } catch (e) {
       console.error('Failed to load bottom nav slots', e);

@@ -676,6 +676,46 @@ async function startServer() {
 
   // Vite middleware setup
   if (process.env.NODE_ENV !== 'production') {
+    // Self-unregister any stale Service Worker from previous builds in dev mode
+    app.get('/sw.js', (_req, res) => {
+      res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+      res.send(
+        "self.addEventListener('install',()=>self.skipWaiting());" +
+          "self.addEventListener('activate',()=>{self.registration.unregister().catch(()=>{});});"
+      );
+    });
+    app.get('/registerSW.js', (_req, res) => {
+      res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+      res.send(
+        "if('serviceWorker' in navigator){navigator.serviceWorker.getRegistrations().then((regs)=>regs.forEach((r)=>r.unregister())).catch(()=>{});}"
+      );
+    });
+
+    app.use((req, res, next) => {
+      const accept = req.headers.accept || '';
+      const isHtmlRequest =
+        req.method === 'GET' &&
+        (accept.includes('text/html') || req.path === '/' || req.path.endsWith('.html'));
+      const isDevSourceRequest =
+        req.method === 'GET' &&
+        (req.path.startsWith('/src/') || req.path.startsWith('/@vite/') || req.path.startsWith('/@react-refresh'));
+
+      if (isHtmlRequest || isDevSourceRequest) {
+        const origSetHeader = res.setHeader.bind(res);
+        origSetHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+        origSetHeader('Pragma', 'no-cache');
+        res.setHeader = ((name: string, value: number | string | readonly string[]) => {
+          if (name.toLowerCase() === 'cache-control') {
+            return origSetHeader(name, 'no-store, no-cache, must-revalidate');
+          }
+          return origSetHeader(name, value);
+        }) as typeof res.setHeader;
+      }
+      next();
+    });
+
     const vite = await createViteServer({
       server: { middlewareMode: true },
       appType: 'spa',
@@ -683,8 +723,27 @@ async function startServer() {
     app.use(vite.middlewares);
   } else {
     const distPath = path.join(process.cwd(), 'dist');
-    app.use(express.static(distPath));
+    app.use(
+      express.static(distPath, {
+        setHeaders: (res, filePath) => {
+          if (
+            filePath.endsWith('index.html') ||
+            filePath.endsWith('sw.js') ||
+            filePath.endsWith('registerSW.js') ||
+            filePath.endsWith('manifest.webmanifest')
+          ) {
+            res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+          } else if (filePath.includes(`${path.sep}assets${path.sep}`)) {
+            res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+          }
+        },
+      })
+    );
     app.get('*', (req, res) => {
+      if (/\.(js|mjs|css|map|png|jpg|jpeg|svg|ico|woff2?|json)$/i.test(req.path) || req.path.startsWith('/assets/')) {
+        return res.status(404).end();
+      }
+      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
       res.sendFile(path.join(distPath, 'index.html'));
     });
   }

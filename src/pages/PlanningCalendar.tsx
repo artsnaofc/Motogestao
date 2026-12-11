@@ -1,4 +1,4 @@
-import React, { useMemo, useState, useEffect } from 'react';
+import React, { useMemo, useState, useEffect, useRef } from 'react';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -184,7 +184,15 @@ export function PlanningCalendar() {
   const [dismissedUrgentBanner, setDismissedUrgentBanner] = useState<boolean>(false);
   const [showPreciseCalendarValues, setShowPreciseCalendarValues] = useState<boolean>(false);
   const [invoiceInspectCard, setInvoiceInspectCard] = useState<CreditCardConfig | null>(null);
-  const [mobileDayDrawerOpen, setMobileDayDrawerOpen] = useState<boolean>(false);
+  const dayInspectorCardRef = useRef<HTMLDivElement | null>(null);
+
+  const scrollToDayInspectorOnMobile = () => {
+    if (typeof window !== 'undefined' && window.innerWidth < 1024) {
+      setTimeout(() => {
+        dayInspectorCardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 60);
+    }
+  };
 
   // Filters & Search
   const [filterCardId, setFilterCardId] = useState<string>('all');
@@ -4920,9 +4928,7 @@ export function PlanningCalendar() {
                             navigateToMonth(startOfMonth(day), dStr);
                           }
                           setRightPanelTab('day');
-                          if (typeof window !== 'undefined' && window.innerWidth < 1024) {
-                            setMobileDayDrawerOpen(true);
-                          }
+                          scrollToDayInspectorOnMobile();
                         }}
                         className={`group relative min-h-[68px] sm:min-h-[98px] rounded-xl border p-1 sm:p-1.5 flex flex-col justify-between text-left transition-colors cursor-pointer overflow-hidden ${
                           isSelected
@@ -5657,8 +5663,8 @@ export function PlanningCalendar() {
           </CardContent>
         </Card>
 
-        {/* Right Panel: Selected Day / Pending / Categories */}
-        <Card className="border border-border/80 rounded-2xl bg-card flex flex-col">
+        {/* Right / Bottom Panel: Selected Day / Pending / Categories */}
+        <Card ref={dayInspectorCardRef} className="border border-border/80 rounded-2xl bg-card flex flex-col scroll-mt-4">
           <CardHeader className="pb-3 border-b border-border/40 space-y-3">
             <div className="grid grid-cols-3 gap-1 p-1 bg-muted/50 rounded-xl border border-border/50">
               <button
@@ -7708,38 +7714,6 @@ export function PlanningCalendar() {
         onRescheduleItem={item => setShiftConfirmTarget({ mode: 'single', item })}
         onEditItem={handleOpenEditItem}
       />
-
-      {/* Mobile Day Inspector Drawer (Aberto ao tocar em um dia no celular) */}
-      <Dialog open={mobileDayDrawerOpen} onOpenChange={setMobileDayDrawerOpen}>
-        <DialogContent className="max-w-md rounded-2xl max-h-[88vh] flex flex-col p-0 overflow-hidden lg:hidden">
-          <DialogHeader className="p-4 border-b border-border/60 shrink-0">
-            <div className="flex items-center justify-between gap-2 pr-6">
-              <div>
-                <DialogTitle className="text-base font-black text-foreground capitalize">
-                  {format(new Date(selectedDayStr + 'T12:00:00'), "dd 'de' MMMM · EEEE", { locale: ptBR })}
-                </DialogTitle>
-                <DialogDescription className="text-xs">
-                  Detalhes e ações do dia selecionado
-                </DialogDescription>
-              </div>
-              <Button
-                type="button"
-                size="sm"
-                onClick={() => {
-                  setMobileDayDrawerOpen(false);
-                  handleOpenNewEntry('bill', selectedDayStr);
-                }}
-                className="h-8 rounded-xl text-[11px] font-black cursor-pointer shrink-0"
-              >
-                <Plus className="w-3.5 h-3.5 mr-1" /> Agendar
-              </Button>
-            </div>
-          </DialogHeader>
-          <div className="flex-1 overflow-y-auto p-4 space-y-4 custom-scrollbar">
-            {renderDayInspectorContent()}
-          </div>
-        </DialogContent>
-      </Dialog>
 
       {/* Modal: Confirmação de Cópia para a Próxima Fatura / Próximo Mês */}
       <Dialog
