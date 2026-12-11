@@ -105,6 +105,7 @@ import {
   CalendarPlus,
   Copy,
   TrendingUp,
+  TrendingDown,
   PieChart,
   CheckSquare,
   Square,
@@ -116,6 +117,7 @@ import {
   ClipboardCopy,
   FileSearch,
   CalendarDays,
+  Info,
 } from 'lucide-react';
 import {
   NormalizedPlannedItem,
@@ -170,7 +172,15 @@ export function PlanningCalendar() {
   const [rightPanelTab, setRightPanelTab] = useState<RightPanelTab>('day');
   const [showSpotPaidExpenses, setShowSpotPaidExpenses] = useState<boolean>(false);
   const [cardsExpanded, setCardsExpanded] = useState<boolean>(false);
-  const [showCashflowChart, setShowCashflowChart] = useState<boolean>(false);
+  const [showCashflowChart, setShowCashflowChart] = useState<boolean>(() => {
+    try {
+      const saved = localStorage.getItem('planning_show_cashflow_v2');
+      return saved === null ? true : saved === 'true';
+    } catch {
+      return true;
+    }
+  });
+  const [includeSimulatedInFlux, setIncludeSimulatedInFlux] = useState<boolean>(true);
   const [dismissedUrgentBanner, setDismissedUrgentBanner] = useState<boolean>(false);
   const [showPreciseCalendarValues, setShowPreciseCalendarValues] = useState<boolean>(false);
   const [invoiceInspectCard, setInvoiceInspectCard] = useState<CreditCardConfig | null>(null);
@@ -751,15 +761,23 @@ export function PlanningCalendar() {
   const monthSummary = useMemo(() => {
     let cardsPending = 0;
     let cashCardsPending = 0;
+    let realCashCardsPending = 0;
+    let simulatedCashCardsPending = 0;
     let cardsPaid = 0;
+
     let cashBillsPending = 0;
+    let realCashBillsPending = 0;
+    let simulatedCashBillsPending = 0;
     let reserveBillsPending = 0;
     let billsPaid = 0;
+
     let incomesPending = 0;
+    let realIncomesPending = 0;
+    let simulatedIncomesPending = 0;
     let incomesPaid = 0;
     let projectedCount = 0;
 
-    // Use calendar items filtered by card (including projected provisions for the viewed month)
+    // Use calendar items filtered by card (separating real saved entries vs virtual recurring simulations)
     calendarPlannedItems
       .filter(item => {
         if (item.monthKey !== currentMonthKey) return false;
@@ -768,21 +786,37 @@ export function PlanningCalendar() {
         return true;
       })
       .forEach(item => {
-        if (item.isProjectedRecurring) projectedCount += 1;
+        const isSimulated = Boolean(item.isProjectedRecurring);
+        if (isSimulated) projectedCount += 1;
+
         if (item.kind === 'income') {
-          if (item.paymentStatus === 'pending') incomesPending += item.amount;
-          else incomesPaid += item.amount;
+          if (item.paymentStatus === 'pending') {
+            incomesPending += item.amount;
+            if (isSimulated) simulatedIncomesPending += item.amount;
+            else realIncomesPending += item.amount;
+          } else {
+            incomesPaid += item.amount;
+          }
         } else if (item.isCard) {
           if (item.paymentStatus === 'pending') {
             cardsPending += item.amount;
-            if (!item.isReserveTx) cashCardsPending += item.amount;
+            if (!item.isReserveTx) {
+              cashCardsPending += item.amount;
+              if (isSimulated) simulatedCashCardsPending += item.amount;
+              else realCashCardsPending += item.amount;
+            }
           } else {
             cardsPaid += item.amount;
           }
         } else {
           if (item.paymentStatus === 'pending') {
-            if (item.isReserveTx) reserveBillsPending += item.amount;
-            else cashBillsPending += item.amount;
+            if (item.isReserveTx) {
+              reserveBillsPending += item.amount;
+            } else {
+              cashBillsPending += item.amount;
+              if (isSimulated) simulatedCashBillsPending += item.amount;
+              else realCashBillsPending += item.amount;
+            }
           } else {
             billsPaid += item.amount;
           }
@@ -792,8 +826,11 @@ export function PlanningCalendar() {
     const billsPending = cashBillsPending + reserveBillsPending;
     const totalPending = cardsPending + billsPending;
     const cashPendingTotal = cashCardsPending + cashBillsPending;
+    const realCashPending = realCashCardsPending + realCashBillsPending;
+    const simulatedCashPending = simulatedCashCardsPending + simulatedCashBillsPending;
     const totalPaid = cardsPaid + billsPaid;
     const projectedBalanceAfterMonth = bancaLivre + incomesPending - cashPendingTotal;
+    const projectedBalanceRealOnly = bancaLivre + realIncomesPending - realCashPending;
 
     return {
       cardsTotal: cardsPending + cardsPaid,
@@ -802,10 +839,16 @@ export function PlanningCalendar() {
       cashBillsPending,
       reserveBillsPending,
       totalPending,
+      cashPendingTotal,
+      realCashPending,
+      simulatedCashPending,
       totalPaid,
       incomesPending,
+      realIncomesPending,
+      simulatedIncomesPending,
       incomesPaid,
       projectedBalanceAfterMonth,
+      projectedBalanceRealOnly,
       projectedCount,
     };
   }, [calendarPlannedItems, currentMonthKey, filterCardId, bancaLivre]);
@@ -3397,7 +3440,7 @@ export function PlanningCalendar() {
                         {isProjected && (
                           <>
                             <span className="text-violet-600 dark:text-violet-400 font-bold">
-                              Provisão
+                              Simulado
                             </span>
                             <span aria-hidden="true">·</span>
                           </>
@@ -3457,7 +3500,7 @@ export function PlanningCalendar() {
 
                       {isProjected && item.projectedFromItem && (
                         <p className="text-[10px] text-violet-600 dark:text-violet-400 font-medium leading-snug">
-                          Gerada ao quitar a conta de{' '}
+                          Simulação automática — só vira real ao quitar{' '}
                           <strong>{format(parseLocalDate(item.projectedFromItem.dateStr), 'dd/MM/yyyy')}</strong>
                         </p>
                       )}
@@ -3494,7 +3537,7 @@ export function PlanningCalendar() {
                         }`}
                       >
                         {isProjected
-                          ? 'Previsão'
+                          ? 'Simulado'
                           : isPaid
                             ? item.kind === 'income'
                               ? 'Recebida'
@@ -3502,8 +3545,8 @@ export function PlanningCalendar() {
                             : isOverdue
                               ? 'Vencida'
                               : item.kind === 'income'
-                                ? 'A receber'
-                                : 'A pagar'}
+                                ? 'Provisionado'
+                                : 'Provisionado'}
                       </span>
                     </div>
                   </div>
@@ -3663,199 +3706,597 @@ export function PlanningCalendar() {
         </div>
       </header>
 
-      {/* Unified Summary + Cash Flow Bar (Single Card, Zero Redundancy) */}
-      <Card className="border border-border/80 rounded-2xl bg-card">
-        <CardContent className="p-3.5 sm:p-4 space-y-3">
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-            <div className="space-y-0.5">
-              <span className="text-[11px] font-bold text-muted-foreground flex items-center gap-1.5">
-                <Wallet className="w-3.5 h-3.5 text-primary shrink-0" /> Caixa Livre
-              </span>
-              <p
-                className={`text-base sm:text-lg font-black font-mono tabular-nums ${
-                  bancaLivre >= 0 ? 'text-foreground' : 'text-rose-600 dark:text-rose-400'
-                }`}
-              >
-                {formatCurrency(bancaLivre)}
-              </p>
-              <p className="text-[10.5px] text-muted-foreground font-medium tabular-nums">
-                Cobertura do mês: <strong className="text-foreground">{monthCoveragePct}%</strong>
-              </p>
-            </div>
+      {/* Redesigned Summary + Cash Flow ("Fluxo") Card above Credit Cards */}
+      {(() => {
+        const hasSimulatedInMonth =
+          monthSummary.simulatedIncomesPending > 0 || monthSummary.simulatedCashPending > 0;
+        const useSim = includeSimulatedInFlux && hasSimulatedInMonth;
 
-            <button
-              type="button"
-              onClick={() => setRightPanelTab('pending')}
-              className="text-left space-y-0.5 group cursor-pointer"
-              title="Abrir lista completa de pendências"
-            >
-              <span className="text-[11px] font-bold text-amber-600 dark:text-amber-400 flex items-center gap-1.5">
-                <Clock className="w-3.5 h-3.5 shrink-0" /> A Pagar ({viewedMonthLabel})
-              </span>
-              <p className="text-base sm:text-lg font-black font-mono tabular-nums text-amber-600 dark:text-amber-400">
-                {formatCurrency(monthSummary.totalPending)}
-              </p>
-              <p className="text-[10.5px] text-muted-foreground font-medium truncate tabular-nums group-hover:text-foreground transition-colors">
-                Geral em aberto: <strong className="font-mono">{formatCurrency(globalPendingSummary.totalPendingAll)}</strong> ({globalPendingSummary.pendingCount})
-              </p>
-            </button>
+        const fluxOpening = useSim
+          ? dailyCashflow.openingBalance
+          : dailyCashflow.openingBalanceRealOnly;
+        const fluxPriorBacklog = useSim
+          ? dailyCashflow.priorBacklogNet
+          : dailyCashflow.priorBacklogRealNet;
+        const fluxIncomes = useSim
+          ? dailyCashflow.totalIncomesInMonth
+          : dailyCashflow.totalRealIncomesInMonth;
+        const fluxCashOut = useSim
+          ? dailyCashflow.totalCashExpensesInMonth
+          : dailyCashflow.totalRealCashExpensesInMonth;
+        const fluxEnding = useSim
+          ? dailyCashflow.endingBalance
+          : dailyCashflow.endingBalanceRealOnly;
+        const fluxLowest = useSim ? dailyCashflow.lowestPoint : dailyCashflow.lowestRealPoint;
+        const fluxPeak = useSim ? dailyCashflow.peakPoint : dailyCashflow.peakRealPoint;
+        const fluxNegDays = useSim
+          ? dailyCashflow.negativeDays
+          : dailyCashflow.negativeDaysRealOnly;
 
-            <div className="space-y-0.5">
-              <span className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 flex items-center gap-1.5">
-                <ArrowUpRight className="w-3.5 h-3.5 shrink-0" /> A Receber ({viewedMonthLabel})
-              </span>
-              <p className="text-base sm:text-lg font-black font-mono tabular-nums text-emerald-600 dark:text-emerald-400">
-                +{formatCurrency(monthSummary.incomesPending)}
-              </p>
-              <p className="text-[10.5px] text-muted-foreground font-medium truncate tabular-nums">
-                Quitado no mês: <strong className="font-mono text-foreground">{formatCurrency(monthSummary.totalPaid)}</strong>
-              </p>
-            </div>
+        const selectedFlowDay =
+          dailyCashflow.balanceByDate[selectedDayStr] ||
+          dailyCashflow.balanceByDate[todayStr] ||
+          dailyCashflow.timeline[0] ||
+          null;
 
-            <button
-              type="button"
-              onClick={() => {
-                if (globalPendingSummary.overdueAllCount > 0) {
-                  setPendingScopeFilter('overdue');
-                  setRightPanelTab('pending');
-                } else if (dailyCashflow.lowestPoint) {
-                  jumpToDate(dailyCashflow.lowestPoint.dateStr);
-                }
-              }}
-              className="text-left space-y-0.5 group cursor-pointer"
-              title="Inspecionar saldo previsto ou contas vencidas"
-            >
-              <span
-                className={`text-[11px] font-bold flex items-center gap-1.5 ${
-                  globalPendingSummary.overdueAllCount > 0
-                    ? 'text-rose-600 dark:text-rose-400'
-                    : 'text-indigo-600 dark:text-indigo-400'
-                }`}
-              >
-                <TrendingUp className="w-3.5 h-3.5 shrink-0" /> Saldo Fim do Mês
-              </span>
-              <p
-                className={`text-base sm:text-lg font-black font-mono tabular-nums ${
-                  dailyCashflow.endingBalance >= 0
-                    ? 'text-emerald-600 dark:text-emerald-400'
-                    : 'text-rose-600 dark:text-rose-400'
-                }`}
-              >
-                {formatCurrency(dailyCashflow.endingBalance)}
-              </p>
-              <p className="text-[10.5px] text-muted-foreground font-medium truncate tabular-nums">
-                {globalPendingSummary.overdueAllCount > 0 ? (
-                  <span className="text-rose-600 dark:text-rose-400 font-bold">
-                    {globalPendingSummary.overdueAllCount} vencida(s): {formatCurrency(globalPendingSummary.overdueAllAmount)}
+        const selectedOpening = selectedFlowDay
+          ? useSim
+            ? selectedFlowDay.opening
+            : selectedFlowDay.realOpening
+          : 0;
+        const selectedIncomes = selectedFlowDay
+          ? useSim
+            ? selectedFlowDay.incomes
+            : selectedFlowDay.realIncomes
+          : 0;
+        const selectedCashExp = selectedFlowDay
+          ? useSim
+            ? selectedFlowDay.cashExpenses
+            : selectedFlowDay.realCashExpenses
+          : 0;
+        const selectedClosing = selectedFlowDay
+          ? useSim
+            ? selectedFlowDay.closing
+            : selectedFlowDay.realClosing
+          : 0;
+
+        return (
+          <Card className="border border-border/80 rounded-2xl bg-card overflow-hidden">
+            <CardContent className="p-3.5 sm:p-5 space-y-3.5">
+              {/* Row 1: 4 Clear Financial Pillars (Provisionado vs Simulado separated) */}
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+                {/* 1. Caixa Livre Hoje */}
+                <div className="rounded-xl border border-border/60 bg-muted/20 p-3 space-y-1">
+                  <span className="text-[11px] font-bold text-muted-foreground flex items-center gap-1.5">
+                    <Wallet className="w-3.5 h-3.5 text-primary shrink-0" /> Caixa Livre Hoje
                   </span>
-                ) : dailyCashflow.lowestPoint ? (
-                  <>
-                    Menor dia: <strong className="font-mono">{formatCurrency(dailyCashflow.lowestPoint.closing)}</strong> ({format(new Date(dailyCashflow.lowestPoint.dateStr + 'T12:00:00'), 'dd/MM')})
-                  </>
-                ) : (
-                  'Sem risco no mês'
-                )}
-              </p>
-            </button>
-          </div>
+                  <p
+                    className={`text-base sm:text-lg font-black font-mono tabular-nums ${
+                      bancaLivre >= 0 ? 'text-foreground' : 'text-rose-600 dark:text-rose-400'
+                    }`}
+                  >
+                    {formatCurrency(bancaLivre)}
+                  </p>
+                  <p className="text-[10px] text-muted-foreground font-medium leading-snug tabular-nums">
+                    Não inclui Reservas · Cobertura:{' '}
+                    <strong className="text-foreground">{monthCoveragePct}%</strong>
+                  </p>
+                </div>
 
-          {/* Slim Coverage & Cashflow Chart Toggle Row */}
-          <div className="flex flex-wrap items-center justify-between gap-3 pt-2.5 border-t border-border/50">
-            <div className="flex items-center gap-3 flex-1 min-w-[200px]">
-              <div className="w-28 sm:w-36 h-1.5 bg-muted rounded-full overflow-hidden shrink-0">
-                <div
-                  className={`h-full rounded-full transition-all ${
-                    monthSummary.projectedBalanceAfterMonth >= 0 ? 'bg-emerald-500' : 'bg-rose-500'
-                  }`}
-                  style={{ width: `${monthCoveragePct}%` }}
-                />
-              </div>
-              {dailyCashflow.lowestPoint && (dailyCashflow.negativeDays.size > 0 || dailyCashflow.priorBacklogNet < 0) ? (
+                {/* 2. A Receber no Mês (Provisionado vs Simulado) */}
+                <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/[0.03] p-3 space-y-1">
+                  <span className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 flex items-center gap-1.5">
+                    <ArrowUpRight className="w-3.5 h-3.5 shrink-0" /> A Receber ({viewedMonthLabel})
+                  </span>
+                  <p className="text-base sm:text-lg font-black font-mono tabular-nums text-emerald-600 dark:text-emerald-400">
+                    +{formatCurrency(monthSummary.incomesPending)}
+                  </p>
+                  <div className="text-[10px] text-muted-foreground font-medium space-y-0.5 tabular-nums">
+                    <div className="flex items-center justify-between gap-1">
+                      <span>Provisionado:</span>
+                      <strong className="font-mono text-emerald-600 dark:text-emerald-400">
+                        +{formatCurrency(monthSummary.realIncomesPending)}
+                      </strong>
+                    </div>
+                    {monthSummary.simulatedIncomesPending > 0 && (
+                      <div className="flex items-center justify-between gap-1 text-violet-600 dark:text-violet-400">
+                        <span>Simulado (rec.):</span>
+                        <strong className="font-mono">
+                          +{formatCurrency(monthSummary.simulatedIncomesPending)}
+                        </strong>
+                      </div>
+                    )}
+                    {monthSummary.incomesPaid > 0 && (
+                      <div className="flex items-center justify-between gap-1">
+                        <span>Já recebido:</span>
+                        <span className="font-mono">+{formatCurrency(monthSummary.incomesPaid)}</span>
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                {/* 3. A Pagar no Mês (Caixa vs Reserva vs Simulado) */}
                 <button
                   type="button"
-                  onClick={() => jumpToDate(dailyCashflow.lowestPoint!.dateStr)}
-                  className="text-[11px] font-bold text-rose-600 dark:text-rose-400 hover:underline truncate text-left cursor-pointer"
+                  onClick={() => setRightPanelTab('pending')}
+                  className="text-left rounded-xl border border-amber-500/25 bg-amber-500/[0.03] p-3 space-y-1 group cursor-pointer hover:bg-amber-500/[0.06] transition-colors"
+                  title="Abrir lista completa de pendências"
                 >
-                  {dailyCashflow.negativeDays.size > 0
-                    ? `⚠ Saldo negativo em ${dailyCashflow.negativeDays.size} dia(s) · ver dia ${format(new Date(dailyCashflow.lowestPoint.dateStr + 'T12:00:00'), 'dd/MM')}`
-                    : `⚠ Pendências anteriores abatem ${formatCurrency(Math.abs(dailyCashflow.priorBacklogNet))} do caixa`}
+                  <span className="text-[11px] font-bold text-amber-600 dark:text-amber-400 flex items-center gap-1.5">
+                    <Clock className="w-3.5 h-3.5 shrink-0" /> A Pagar ({viewedMonthLabel})
+                  </span>
+                  <p className="text-base sm:text-lg font-black font-mono tabular-nums text-amber-600 dark:text-amber-400">
+                    -{formatCurrency(monthSummary.totalPending)}
+                  </p>
+                  <div className="text-[10px] text-muted-foreground font-medium space-y-0.5 tabular-nums">
+                    <div className="flex items-center justify-between gap-1">
+                      <span>Provisionado (caixa):</span>
+                      <strong className="font-mono text-foreground">
+                        -{formatCurrency(monthSummary.realCashPending)}
+                      </strong>
+                    </div>
+                    {monthSummary.simulatedCashPending > 0 && (
+                      <div className="flex items-center justify-between gap-1 text-violet-600 dark:text-violet-400">
+                        <span>Simulado (rec.):</span>
+                        <strong className="font-mono">
+                          -{formatCurrency(monthSummary.simulatedCashPending)}
+                        </strong>
+                      </div>
+                    )}
+                    {monthSummary.reserveBillsPending > 0 && (
+                      <div className="flex items-center justify-between gap-1 text-pink-600 dark:text-pink-400">
+                        <span>Via Reserva:</span>
+                        <span className="font-mono">-{formatCurrency(monthSummary.reserveBillsPending)}</span>
+                      </div>
+                    )}
+                    <div className="flex items-center justify-between gap-1">
+                      <span>Quitado no mês:</span>
+                      <span className="font-mono">{formatCurrency(monthSummary.totalPaid)}</span>
+                    </div>
+                  </div>
                 </button>
-              ) : (
-                <span className="text-[11px] text-muted-foreground font-medium truncate">
-                  Faturas {viewedMonthLabel}: {formatCurrency(monthSummary.cardsTotal)} · Avulsas: {formatCurrency(monthSummary.billsPending)}
-                </span>
-              )}
-            </div>
 
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={() => setShowCashflowChart(prev => !prev)}
-              className="h-7 px-2.5 rounded-lg text-[11px] font-bold gap-1 cursor-pointer whitespace-nowrap text-muted-foreground hover:text-foreground"
-            >
-              <TrendingUp className="w-3.5 h-3.5 text-indigo-500" />
-              <span>{showCashflowChart ? 'Ocultar Fluxo Diário' : 'Ver Fluxo Diário'}</span>
-              {showCashflowChart ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
-            </Button>
-          </div>
+                {/* 4. Saldo Projetado Fim do Mês */}
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (globalPendingSummary.overdueAllCount > 0) {
+                      setPendingScopeFilter('overdue');
+                      setRightPanelTab('pending');
+                    } else if (fluxLowest) {
+                      jumpToDate(fluxLowest.dateStr);
+                    }
+                  }}
+                  className={`text-left rounded-xl border p-3 space-y-1 group cursor-pointer transition-colors ${
+                    fluxEnding >= 0
+                      ? 'border-indigo-500/25 bg-indigo-500/[0.03] hover:bg-indigo-500/[0.06]'
+                      : 'border-rose-500/35 bg-rose-500/[0.05] hover:bg-rose-500/[0.08]'
+                  }`}
+                  title="Inspecionar menor vale ou contas vencidas"
+                >
+                  <span
+                    className={`text-[11px] font-bold flex items-center gap-1.5 ${
+                      globalPendingSummary.overdueAllCount > 0 || fluxEnding < 0
+                        ? 'text-rose-600 dark:text-rose-400'
+                        : 'text-indigo-600 dark:text-indigo-400'
+                    }`}
+                  >
+                    <TrendingUp className="w-3.5 h-3.5 shrink-0" /> Saldo Fim do Mês
+                  </span>
+                  <p
+                    className={`text-base sm:text-lg font-black font-mono tabular-nums ${
+                      fluxEnding >= 0
+                        ? 'text-emerald-600 dark:text-emerald-400'
+                        : 'text-rose-600 dark:text-rose-400'
+                    }`}
+                  >
+                    {formatCurrency(fluxEnding)}
+                  </p>
+                  <div className="text-[10px] text-muted-foreground font-medium space-y-0.5 tabular-nums">
+                    {hasSimulatedInMonth && (
+                      <div className="flex items-center justify-between gap-1">
+                        <span>Só provisionado:</span>
+                        <strong className="font-mono text-foreground">
+                          {formatCurrency(dailyCashflow.endingBalanceRealOnly)}
+                        </strong>
+                      </div>
+                    )}
+                    {globalPendingSummary.overdueAllCount > 0 ? (
+                      <p className="text-rose-600 dark:text-rose-400 font-bold truncate">
+                        {globalPendingSummary.overdueAllCount} vencida(s):{' '}
+                        {formatCurrency(globalPendingSummary.overdueAllAmount)}
+                      </p>
+                    ) : fluxLowest ? (
+                      <p className="truncate">
+                        Menor vale: <strong className="font-mono">{formatCurrency(fluxLowest.closing)}</strong> (
+                        {format(new Date(fluxLowest.dateStr + 'T12:00:00'), 'dd/MM')})
+                      </p>
+                    ) : (
+                      <p>Sem risco no mês</p>
+                    )}
+                  </div>
+                </button>
+              </div>
 
-          {showCashflowChart && dailyCashflow.timeline.length > 0 && (() => {
-            const maxAbs = Math.max(1, ...dailyCashflow.timeline.map(p => Math.abs(p.closing)));
-            return (
-              <div className="pt-2 border-t border-border/50 space-y-2">
-                <div className="flex items-center justify-between text-[10.5px] font-semibold text-muted-foreground">
-                  <span>Projeção diária do Caixa Livre ({viewedMonthLabel})</span>
-                  {dailyCashflow.lowestPoint && (
-                    <span className="font-mono tabular-nums">
-                      Mínimo: {formatCurrency(dailyCashflow.lowestPoint.closing)} ({format(new Date(dailyCashflow.lowestPoint.dateStr + 'T12:00:00'), 'dd/MM')})
+              {/* Row 2: Formula strip explaining the cashflow calculation clearly + Expand/Collapse toggle */}
+              <div className="rounded-xl border border-border/60 bg-muted/20 px-3 py-2.5 space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <Info className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
+                    <span className="text-[11px] font-extrabold text-foreground">
+                      Como o Saldo Fim do Mês é calculado:
                     </span>
-                  )}
+                  </div>
+
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <div className="hidden sm:flex items-center gap-2 text-[10.5px] font-semibold text-muted-foreground tabular-nums">
+                      <span>
+                        Geral em aberto: <strong className="text-foreground font-mono">{formatCurrency(globalPendingSummary.totalPendingAll)}</strong>
+                      </span>
+                    </div>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      onClick={() =>
+                        setShowCashflowChart(prev => {
+                          const next = !prev;
+                          try {
+                            localStorage.setItem('planning_show_cashflow_v2', String(next));
+                          } catch {}
+                          return next;
+                        })
+                      }
+                      className="h-7 px-2.5 rounded-lg text-[11px] font-bold gap-1 cursor-pointer whitespace-nowrap bg-background/70 border border-border/50 text-foreground hover:bg-muted"
+                    >
+                      <TrendingUp className="w-3.5 h-3.5 text-indigo-500" />
+                      <span>{showCashflowChart ? 'Ocultar Fluxo Diário' : 'Explicar & Ver Fluxo Diário'}</span>
+                      {showCashflowChart ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
+                    </Button>
+                  </div>
                 </div>
-                <div className="flex items-end gap-0.5 sm:gap-1 h-20 pt-2 overflow-x-auto pb-1">
-                  {dailyCashflow.timeline.map(point => {
-                    const heightPct = Math.max(8, Math.round((Math.abs(point.closing) / maxAbs) * 100));
-                    const isNeg = point.closing < 0;
-                    const isSelected = point.dateStr === selectedDayStr;
-                    const isToday = point.dateStr === todayStr;
-                    return (
-                      <button
-                        key={point.dateStr}
-                        type="button"
-                        onClick={() => jumpToDate(point.dateStr)}
-                        title={`Dia ${point.day}: ${formatCurrency(point.closing)} (Entradas: +${formatCurrency(point.incomes)} | Saídas caixa: -${formatCurrency(point.cashExpenses)})`}
-                        className="flex-1 min-w-[8px] h-full flex flex-col items-center justify-end gap-0.5 group cursor-pointer"
+
+                {/* Clear Equation Steps */}
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] font-semibold tabular-nums">
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-background/80 border border-border/50">
+                    <span className="text-muted-foreground">Caixa Hoje</span>
+                    <strong className="font-mono text-foreground">{formatCurrency(bancaLivre)}</strong>
+                  </span>
+                  {fluxPriorBacklog !== 0 && (
+                    <>
+                      <span className="text-muted-foreground">{fluxPriorBacklog >= 0 ? '+' : '−'}</span>
+                      <span
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-background/80 border border-border/50"
+                        title="Saldo líquido de receitas e despesas pendentes antes do início deste mês"
                       >
-                        <div
-                          className={`w-full rounded-t-sm transition-opacity ${
-                            isNeg
-                              ? 'bg-rose-500/85 group-hover:bg-rose-500'
-                              : isSelected
-                                ? 'bg-indigo-600'
-                                : isToday
-                                  ? 'bg-primary'
-                                  : 'bg-emerald-500/75 group-hover:bg-emerald-500'
-                          }`}
-                          style={{ height: `${heightPct}%` }}
-                        />
-                        <span
-                          className={`text-[8px] font-mono tabular-nums leading-none ${
-                            isSelected
-                              ? 'font-black text-indigo-600 dark:text-indigo-400'
-                              : 'text-muted-foreground/80'
+                        <span className="text-muted-foreground">Pend. Anteriores</span>
+                        <strong
+                          className={`font-mono ${
+                            fluxPriorBacklog >= 0
+                              ? 'text-emerald-600 dark:text-emerald-400'
+                              : 'text-rose-600 dark:text-rose-400'
                           }`}
                         >
-                          {point.day % 5 === 0 || point.day === 1 || isSelected ? point.day : ''}
-                        </span>
-                      </button>
-                    );
-                  })}
+                          {formatCurrency(Math.abs(fluxPriorBacklog))}
+                        </strong>
+                      </span>
+                    </>
+                  )}
+                  <span className="text-muted-foreground">+</span>
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-500/10 border border-emerald-500/20">
+                    <span className="text-emerald-700 dark:text-emerald-300">Entradas</span>
+                    <strong className="font-mono text-emerald-600 dark:text-emerald-400">
+                      {formatCurrency(fluxIncomes)}
+                    </strong>
+                  </span>
+                  <span className="text-muted-foreground">−</span>
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-rose-500/10 border border-rose-500/20">
+                    <span className="text-rose-700 dark:text-rose-300">Saídas do Caixa</span>
+                    <strong className="font-mono text-rose-600 dark:text-rose-400">
+                      {formatCurrency(fluxCashOut)}
+                    </strong>
+                  </span>
+                  <span className="text-muted-foreground">=</span>
+                  <span
+                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border font-bold ${
+                      fluxEnding >= 0
+                        ? 'bg-indigo-500/10 border-indigo-500/30 text-indigo-700 dark:text-indigo-300'
+                        : 'bg-rose-500/15 border-rose-500/35 text-rose-600 dark:text-rose-400'
+                    }`}
+                  >
+                    <span>Saldo Final</span>
+                    <strong className="font-mono">{formatCurrency(fluxEnding)}</strong>
+                  </span>
                 </div>
+
+                {monthSummary.reserveBillsPending > 0 && (
+                  <p className="text-[10px] text-pink-600 dark:text-pink-400 font-semibold">
+                    Nota: {formatCurrency(monthSummary.reserveBillsPending)} em contas vinculadas a Reservas não reduzem o Caixa Livre.
+                  </p>
+                )}
               </div>
-            );
-          })()}
-        </CardContent>
-      </Card>
+
+              {/* Row 3: Redesigned Visual Fluxo Diário */}
+              {showCashflowChart && dailyCashflow.timeline.length > 0 && (() => {
+                const values = dailyCashflow.timeline.map(p => (useSim ? p.closing : p.realClosing));
+                const maxVal = Math.max(...values, 0);
+                const minVal = Math.min(...values, 0);
+                const hasPosAndNeg = maxVal > 0 && minVal < 0;
+                const totalSpan = Math.max(1, maxVal - minVal);
+                const zeroLineFromTopPct = hasPosAndNeg
+                  ? Math.round((maxVal / totalSpan) * 100)
+                  : maxVal <= 0
+                    ? 0
+                    : 100;
+
+                return (
+                  <div className="pt-2 border-t border-border/50 space-y-3">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                      <div className="space-y-0.5">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="text-xs font-black text-foreground">
+                            Fluxo Diário do Caixa ({viewedMonthLabel})
+                          </span>
+                          {fluxNegDays.size > 0 && (
+                            <span className="text-[10px] font-extrabold text-rose-600 dark:text-rose-400 bg-rose-500/10 border border-rose-500/25 px-1.5 py-0.5 rounded-md">
+                              {fluxNegDays.size} dia(s) negativo(s)
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-[10.5px] text-muted-foreground font-medium">
+                          Cada barra mostra com quanto seu Caixa Livre termina aquele dia após somar entradas e descontar as contas. Clique em um dia para inspecionar.
+                        </p>
+                      </div>
+
+                      {hasSimulatedInMonth && (
+                        <div className="flex items-center p-0.5 bg-muted/60 rounded-xl border border-border/60 shrink-0 self-start sm:self-auto">
+                          <button
+                            type="button"
+                            onClick={() => setIncludeSimulatedInFlux(true)}
+                            className={`px-2.5 py-1 text-[10.5px] font-bold rounded-lg transition-all cursor-pointer whitespace-nowrap ${
+                              includeSimulatedInFlux
+                                ? 'bg-background text-foreground shadow-2xs border border-border/50'
+                                : 'text-muted-foreground hover:text-foreground'
+                            }`}
+                          >
+                            Provisionado + Simulado
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setIncludeSimulatedInFlux(false)}
+                            className={`px-2.5 py-1 text-[10.5px] font-bold rounded-lg transition-all cursor-pointer whitespace-nowrap ${
+                              !includeSimulatedInFlux
+                                ? 'bg-background text-foreground shadow-2xs border border-border/50'
+                                : 'text-muted-foreground hover:text-foreground'
+                            }`}
+                          >
+                            Só Provisionado
+                          </button>
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Signed Zero-Baseline Daily Bar Chart */}
+                    <div className="rounded-xl border border-border/50 bg-muted/15 p-2.5 sm:p-3 space-y-2">
+                      <div className="flex items-center justify-between text-[10px] font-semibold text-muted-foreground tabular-nums">
+                        <div className="flex items-center gap-3 flex-wrap">
+                          <span className="inline-flex items-center gap-1">
+                            <span className="w-2 h-2 rounded-xs bg-emerald-500/80" /> Dia no azul
+                          </span>
+                          <span className="inline-flex items-center gap-1">
+                            <span className="w-2 h-2 rounded-xs bg-rose-500/85" /> Dia no vermelho
+                          </span>
+                          <span className="inline-flex items-center gap-1">
+                            <span className="w-2 h-2 rounded-xs bg-indigo-600" /> Selecionado
+                          </span>
+                        </div>
+                        <span className="font-mono">
+                          Topo: {formatCurrency(maxVal)}
+                        </span>
+                      </div>
+
+                      <div className="relative h-28 overflow-x-auto pb-1">
+                        <div className="relative h-22 min-w-[340px] flex items-stretch gap-0.5 sm:gap-1">
+                          {/* Zero baseline */}
+                          <div
+                            className="absolute left-0 right-0 border-t border-dashed border-muted-foreground/45 pointer-events-none z-10"
+                            style={{ top: `${zeroLineFromTopPct}%` }}
+                          />
+
+                          {dailyCashflow.timeline.map(point => {
+                            const val = useSim ? point.closing : point.realClosing;
+                            const dayIn = useSim ? point.incomes : point.realIncomes;
+                            const dayOut = useSim ? point.cashExpenses : point.realCashExpenses;
+                            const isNeg = val < 0;
+                            const isSelected = point.dateStr === selectedDayStr;
+                            const isToday = point.dateStr === todayStr;
+
+                            const barPct = Math.max(
+                              6,
+                              Math.round((Math.abs(val) / totalSpan) * 100)
+                            );
+
+                            const barTopPct = isNeg
+                              ? zeroLineFromTopPct
+                              : Math.max(0, zeroLineFromTopPct - barPct);
+
+                            return (
+                              <button
+                                key={point.dateStr}
+                                type="button"
+                                onClick={() => jumpToDate(point.dateStr)}
+                                title={`Dia ${point.day}: Fecha com ${formatCurrency(val)} | Entradas: +${formatCurrency(dayIn)} | Saídas do caixa: -${formatCurrency(dayOut)}`}
+                                className="flex-1 min-w-[9px] h-full relative group cursor-pointer focus:outline-none"
+                              >
+                                {isSelected && (
+                                  <div className="absolute inset-y-0 left-0 right-0 bg-indigo-500/12 rounded-sm" />
+                                )}
+
+                                {/* Movement indicators */}
+                                {(dayIn > 0 || dayOut > 0) && (
+                                  <span
+                                    className={`absolute top-0 left-1/2 -translate-x-1/2 w-1.5 h-1.5 rounded-full z-20 ${
+                                      dayIn > 0 && dayOut > 0
+                                        ? 'bg-indigo-500'
+                                        : dayIn > 0
+                                          ? 'bg-emerald-500'
+                                          : 'bg-amber-500'
+                                    }`}
+                                  />
+                                )}
+
+                                <div
+                                  className={`absolute left-[10%] right-[10%] rounded-sm transition-all ${
+                                    isSelected
+                                      ? isNeg
+                                        ? 'bg-rose-600 ring-2 ring-indigo-500'
+                                        : 'bg-indigo-600 ring-1 ring-indigo-400'
+                                      : isNeg
+                                        ? 'bg-rose-500/85 group-hover:bg-rose-500'
+                                        : isToday
+                                          ? 'bg-primary group-hover:opacity-90'
+                                          : 'bg-emerald-500/75 group-hover:bg-emerald-500'
+                                  }`}
+                                  style={{
+                                    top: `${barTopPct}%`,
+                                    height: `${barPct}%`,
+                                  }}
+                                />
+                              </button>
+                            );
+                          })}
+                        </div>
+
+                        {/* Day numbers row */}
+                        <div className="min-w-[340px] flex items-center gap-0.5 sm:gap-1 pt-1">
+                          {dailyCashflow.timeline.map(point => {
+                            const isSelected = point.dateStr === selectedDayStr;
+                            const isToday = point.dateStr === todayStr;
+                            return (
+                              <span
+                                key={`lbl_${point.dateStr}`}
+                                className={`flex-1 min-w-[9px] text-center text-[8.5px] font-mono tabular-nums leading-none ${
+                                  isSelected
+                                    ? 'font-black text-indigo-600 dark:text-indigo-400'
+                                    : isToday
+                                      ? 'font-bold text-primary'
+                                      : 'text-muted-foreground/75'
+                                }`}
+                              >
+                                {point.day % 5 === 0 || point.day === 1 || isSelected || isToday
+                                  ? point.day
+                                  : ''}
+                              </span>
+                            );
+                          })}
+                        </div>
+                      </div>
+
+                      {/* Selected Day Step-by-Step Cashflow Breakdown */}
+                      {selectedFlowDay && (
+                        <div className="pt-2 border-t border-border/50 flex flex-col lg:flex-row lg:items-center justify-between gap-2 text-[11px] tabular-nums">
+                          <div className="font-bold text-foreground flex items-center gap-1.5 flex-wrap">
+                            <span className="text-indigo-600 dark:text-indigo-400 font-black">
+                              Dia {format(new Date(selectedFlowDay.dateStr + 'T12:00:00'), 'dd/MM')}:
+                            </span>
+                            <span className="text-muted-foreground font-medium">
+                              Inicia com <strong className="font-mono text-foreground">{formatCurrency(selectedOpening)}</strong>
+                            </span>
+                            {selectedIncomes > 0 && (
+                              <span className="text-emerald-600 dark:text-emerald-400 font-semibold">
+                                + {formatCurrency(selectedIncomes)} entrada(s)
+                              </span>
+                            )}
+                            {selectedCashExp > 0 && (
+                              <span className="text-rose-600 dark:text-rose-400 font-semibold">
+                                − {formatCurrency(selectedCashExp)} saída(s)
+                              </span>
+                            )}
+                            {selectedFlowDay.reserveExpenses > 0 && (
+                              <span className="text-pink-600 dark:text-pink-400 font-medium">
+                                ({formatCurrency(selectedFlowDay.reserveExpenses)} via Reserva)
+                              </span>
+                            )}
+                          </div>
+
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <span className="text-muted-foreground font-medium">Fecha o dia:</span>
+                            <strong
+                              className={`font-mono font-black text-xs ${
+                                selectedClosing >= 0
+                                  ? 'text-emerald-600 dark:text-emerald-400'
+                                  : 'text-rose-600 dark:text-rose-400'
+                              }`}
+                            >
+                              {formatCurrency(selectedClosing)}
+                            </strong>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+
+                    {/* 3 Clickable Milestones */}
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-[11px] tabular-nums">
+                      <div className="rounded-lg border border-border/50 bg-muted/15 px-2.5 py-2 flex items-center justify-between gap-2">
+                        <span className="text-muted-foreground font-semibold">Início do mês:</span>
+                        <strong className="font-mono text-foreground">
+                          {formatCurrency(fluxOpening)}
+                        </strong>
+                      </div>
+
+                      {fluxPeak && (
+                        <button
+                          type="button"
+                          onClick={() => jumpToDate(fluxPeak.dateStr)}
+                          className="rounded-lg border border-emerald-500/25 bg-emerald-500/[0.04] hover:bg-emerald-500/[0.08] px-2.5 py-2 flex items-center justify-between gap-2 cursor-pointer transition-colors"
+                        >
+                          <span className="text-emerald-700 dark:text-emerald-300 font-semibold">
+                            Melhor dia ({format(new Date(fluxPeak.dateStr + 'T12:00:00'), 'dd/MM')}):
+                          </span>
+                          <strong className="font-mono text-emerald-600 dark:text-emerald-400">
+                            {formatCurrency(fluxPeak.closing)}
+                          </strong>
+                        </button>
+                      )}
+
+                      {fluxLowest && (
+                        <button
+                          type="button"
+                          onClick={() => jumpToDate(fluxLowest.dateStr)}
+                          className={`rounded-lg border px-2.5 py-2 flex items-center justify-between gap-2 cursor-pointer transition-colors ${
+                            fluxLowest.closing < 0
+                              ? 'border-rose-500/35 bg-rose-500/[0.06] hover:bg-rose-500/[0.1]'
+                              : 'border-border/50 bg-muted/15 hover:bg-muted/30'
+                          }`}
+                        >
+                          <span
+                            className={`font-semibold ${
+                              fluxLowest.closing < 0
+                                ? 'text-rose-600 dark:text-rose-400'
+                                : 'text-muted-foreground'
+                            }`}
+                          >
+                            Menor vale ({format(new Date(fluxLowest.dateStr + 'T12:00:00'), 'dd/MM')}):
+                          </span>
+                          <strong
+                            className={`font-mono ${
+                              fluxLowest.closing < 0
+                                ? 'text-rose-600 dark:text-rose-400'
+                                : 'text-foreground'
+                            }`}
+                          >
+                            {formatCurrency(fluxLowest.closing)}
+                          </strong>
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })()}
+            </CardContent>
+          </Card>
+        );
+      })()}
 
       {/* Slim 1-Line Urgent Strip (Replaces heavy 3-card banner) */}
       {urgentItems.allUrgent.length > 0 && !dismissedUrgentBanner && (
@@ -4779,7 +5220,7 @@ export function PlanningCalendar() {
                               {isProjected ? (
                                 <span
                                   className="w-4 h-4 flex items-center justify-center text-violet-500 shrink-0"
-                                  title="Provisão recorrente futura (aguardando pagamento do ciclo anterior)"
+                                  title="Simulação recorrente futura (aguardando quitação do ciclo anterior)"
                                 >
                                   <Repeat className="w-3.5 h-3.5" />
                                 </span>
@@ -4819,7 +5260,7 @@ export function PlanningCalendar() {
                                 <div className="flex items-center gap-1.5 flex-wrap">
                                   {isProjected && (
                                     <span className="text-[9px] font-black text-violet-700 dark:text-violet-300 bg-violet-500/15 border border-dashed border-violet-500/45 px-1.5 py-0.2 rounded inline-flex items-center gap-0.5">
-                                      ⏳ Provisão
+                                      ⏳ Simulado
                                     </span>
                                   )}
                                   {cardObj && (
@@ -4863,14 +5304,14 @@ export function PlanningCalendar() {
                                     }
                                   >
                                     {isProjected
-                                      ? `Provisão (gerada após pagar ${format(parseLocalDate(item.projectedFromItem?.dateStr || item.dateStr), 'dd/MM')})`
+                                      ? `Simulação automática (vira real ao quitar ${format(parseLocalDate(item.projectedFromItem?.dateStr || item.dateStr), 'dd/MM')})`
                                       : item.paymentStatus === 'paid'
                                         ? item.kind === 'income'
                                           ? 'Recebida'
                                           : 'Quitada'
                                         : isOverdue
                                           ? 'Vencida'
-                                          : 'Pendente'}
+                                          : 'Provisionado'}
                                   </span>
                                 </p>
                               </div>

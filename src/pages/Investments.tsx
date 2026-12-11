@@ -1442,18 +1442,18 @@ export function Investments() {
               </div>
             </div>
 
-            {/* Yield Projetado 12M */}
-            <div className="p-4 rounded-2xl border border-border/50 bg-card shadow-xs flex flex-col justify-between relative overflow-hidden group">
-              <div className="flex items-center justify-between">
-                <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">
-                  Yield Projetado (12M)
+            {/* Yield Projetado 12M (Simulado) */}
+            <div className="p-4 rounded-2xl border border-dashed border-amber-500/35 bg-card shadow-xs flex flex-col justify-between relative overflow-hidden group">
+              <div className="flex items-center justify-between gap-1.5">
+                <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider truncate">
+                  Simulação 12M (Est.)
                 </span>
                 <button
                   onClick={() => setDividendAnalysisMode(dividendAnalysisMode === 'received_only' ? 'include_provisioned' : 'received_only')}
-                  className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-amber-500/10 text-amber-600 dark:text-amber-400 hover:bg-amber-500/20 transition-all border border-amber-500/20 cursor-pointer"
-                  title="Clique para alternar entre considerar apenas Recebidos ou Recebidos + Provisionados"
+                  className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-amber-500/10 text-amber-600 dark:text-amber-400 hover:bg-amber-500/20 transition-all border border-amber-500/20 cursor-pointer shrink-0"
+                  title="Clique para alternar entre simular usando apenas Recebidos ou Recebidos + Provisionados"
                 >
-                  {dividendAnalysisMode === 'include_provisioned' ? '+ Provisionados' : 'Recebidos'}
+                  {dividendAnalysisMode === 'include_provisioned' ? 'Base: + Provis.' : 'Base: Recebidos'}
                 </button>
               </div>
               <div className="mt-2">
@@ -1461,7 +1461,7 @@ export function Investments() {
                   {portfolioProjections.portfolioProjectedDividendYield.toFixed(2)}% <span className="text-xs font-semibold text-muted-foreground">a.a.</span>
                 </p>
                 <p className="text-[10px] text-muted-foreground font-medium mt-0.5">
-                  Est. {formatCurrency(portfolioProjections.totalProjectedAnnualIncome)}/ano • {formatCurrency(portfolioProjections.totalProjectedMonthlyIncome)}/mês
+                  Projeção histórica: {formatCurrency(portfolioProjections.totalProjectedAnnualIncome)}/ano • {formatCurrency(portfolioProjections.totalProjectedMonthlyIncome)}/mês
                 </p>
               </div>
             </div>
@@ -2572,7 +2572,7 @@ export function Investments() {
       )}
 
       {/* MOBILE FLOATING ACTION BAR */}
-      <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-40 sm:hidden bg-card/90 backdrop-blur-lg border border-border/60 p-2 rounded-2xl shadow-xl flex items-center gap-2">
+      <div className="fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom,0px))] left-1/2 -translate-x-1/2 z-40 sm:hidden bg-card/95 backdrop-blur-lg border border-border/60 p-2 rounded-2xl shadow-xl flex items-center gap-2">
         <button
           onClick={() => openAddModal()}
           className="px-3.5 py-2 text-xs font-bold rounded-xl bg-primary text-primary-foreground flex items-center gap-1.5 shadow-sm"
@@ -2591,10 +2591,10 @@ export function Investments() {
 
       {/* MODAL: NOVO / EDITAR LANÇAMENTO */}
       {isModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-background/80 backdrop-blur-md overflow-hidden">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 safe-overlay-pad bg-background/80 backdrop-blur-md overflow-hidden">
           <form 
             onSubmit={handleSave} 
-            className="w-full max-w-lg p-6 rounded-3xl border border-border/50 bg-card shadow-2xl space-y-6 animate-in fade-in zoom-in-95 duration-200 max-h-[90vh] overflow-y-auto custom-scrollbar"
+            className="w-full max-w-lg p-6 rounded-3xl border border-border/50 bg-card shadow-2xl space-y-6 animate-in fade-in zoom-in-95 duration-200 safe-modal-max-h overflow-y-auto custom-scrollbar"
           >
             <header className="flex justify-between items-center pb-4 border-b border-border/50">
               <h2 className="text-lg font-black flex items-center gap-2">
@@ -3271,10 +3271,10 @@ export function Investments() {
 
       {/* MODAL: NOVO / EDITAR PROVENTO */}
       {isDivModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-background/80 backdrop-blur-md overflow-hidden">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 safe-overlay-pad bg-background/80 backdrop-blur-md overflow-hidden">
           <form 
             onSubmit={handleSaveDiv} 
-            className="w-full max-w-lg p-6 rounded-3xl border border-border/50 bg-card shadow-2xl space-y-6 animate-in fade-in zoom-in-95 duration-200 max-h-[90vh] overflow-y-auto custom-scrollbar"
+            className="w-full max-w-lg p-6 rounded-3xl border border-border/50 bg-card shadow-2xl space-y-6 animate-in fade-in zoom-in-95 duration-200 safe-modal-max-h overflow-y-auto custom-scrollbar"
           >
             <header className="flex justify-between items-center pb-4 border-b border-border/50">
               <h2 className="text-lg font-black flex items-center gap-2">
@@ -3702,8 +3702,8 @@ export function Investments() {
 
       {/* MODAL: EXCLUSÃO DE LANÇAMENTO */}
       {isDeleteModalOpen && txToDelete && (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-background/80 backdrop-blur-md">
-          <div className="w-full max-w-sm p-6 rounded-3xl border border-border/50 bg-card shadow-2xl space-y-6 animate-in fade-in zoom-in-95 duration-200">
+        <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 safe-overlay-pad bg-background/80 backdrop-blur-md">
+          <div className="w-full max-w-sm p-6 rounded-3xl border border-border/50 bg-card shadow-2xl space-y-6 safe-modal-max-h overflow-y-auto animate-in fade-in zoom-in-95 duration-200">
             <header className="space-y-2 text-center">
               <div className="mx-auto w-12 h-12 rounded-full bg-rose-500/10 flex items-center justify-center text-rose-500 mb-4">
                 <Trash2 className="w-6 h-6" />
@@ -3760,8 +3760,8 @@ export function Investments() {
 
       {/* MODAL: EXCLUSÃO DE PROVENTO */}
       {isDivDeleteModalOpen && divToDelete && (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-background/80 backdrop-blur-md">
-          <div className="w-full max-w-sm p-6 rounded-3xl border border-border/50 bg-card shadow-2xl space-y-6 animate-in fade-in zoom-in-95 duration-200">
+        <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 safe-overlay-pad bg-background/80 backdrop-blur-md">
+          <div className="w-full max-w-sm p-6 rounded-3xl border border-border/50 bg-card shadow-2xl space-y-6 safe-modal-max-h overflow-y-auto animate-in fade-in zoom-in-95 duration-200">
             <header className="space-y-2 text-center">
               <div className="mx-auto w-12 h-12 rounded-full bg-rose-500/10 flex items-center justify-center text-rose-500 mb-4">
                 <Trash2 className="w-6 h-6" />

@@ -381,7 +381,7 @@ export function WeeklyPlanningView({
                                 <>
                                   <span aria-hidden="true">·</span>
                                   <span className="text-violet-600 dark:text-violet-400 font-bold inline-flex items-center gap-0.5">
-                                    <Repeat className="w-2.5 h-2.5" /> Provisão
+                                    <Repeat className="w-2.5 h-2.5" /> Simulado
                                   </span>
                                 </>
                               )}

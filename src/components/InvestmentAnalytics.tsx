@@ -1612,12 +1612,12 @@ export function InvestmentAnalytics({
             </div>
             <div>
               <p className="text-xs font-bold text-foreground">
-                Proventos Provisionados Anunciados: <strong className="text-amber-500">{formatCurrency(analyticsData.totalDividendsProvisioned)}</strong>
+                Provisionados (Anunciados Reais): <strong className="text-amber-500">{formatCurrency(analyticsData.totalDividendsProvisioned)}</strong>
               </p>
               <p className="text-[11px] text-muted-foreground">
                 {isProvisionedIncluded 
-                  ? 'As métricas de retorno e Yield on Cost estão considerando os proventos futuros já anunciados.'
-                  : 'As métricas estão considerando apenas proventos já efetivados e creditados em conta.'}
+                  ? 'Retorno e YoC incluem proventos já confirmados/provisionados (diferente de simulações 12M).'
+                  : 'Considerando apenas proventos já creditados em conta (provisionados anunciados separados).'}
               </p>
             </div>
           </div>

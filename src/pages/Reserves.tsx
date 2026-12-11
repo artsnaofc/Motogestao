@@ -1406,7 +1406,7 @@ export function Reserves() {
 
       {/* 1. Modal Consolidador de Aporte em Massa */}
       {showMassAporteModal && (
-        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4 overflow-y-auto">
+        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4 safe-overlay-pad overflow-y-auto">
           <div className="w-full max-w-5xl my-auto animate-in fade-in zoom-in-95 duration-200">
             <MassAporteConsolidator
               reserves={reserves}

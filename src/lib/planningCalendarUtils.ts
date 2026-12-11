@@ -12,22 +12,44 @@ export interface DailyCashflowDay {
   cashExpenses: number;
   reserveExpenses: number;
   closing: number;
+  // Separated Real (Provisionado no app) vs Simulated (Recorrência futura)
+  realIncomes: number;
+  simulatedIncomes: number;
+  realCashExpenses: number;
+  simulatedCashExpenses: number;
+  realOpening: number;
+  realClosing: number;
 }
 
 export interface DailyCashflowProjection {
   balanceByDate: Record<string, DailyCashflowDay>;
   timeline: DailyCashflowDay[];
   lowestPoint: { dateStr: string; closing: number } | null;
+  lowestRealPoint: { dateStr: string; closing: number } | null;
+  peakPoint: { dateStr: string; closing: number } | null;
+  peakRealPoint: { dateStr: string; closing: number } | null;
   negativeDays: Set<string>;
+  negativeDaysRealOnly: Set<string>;
   openingBalance: number;
+  openingBalanceRealOnly: number;
   endingBalance: number;
+  endingBalanceRealOnly: number;
   priorBacklogNet: number;
+  priorBacklogRealNet: number;
+  totalIncomesInMonth: number;
+  totalRealIncomesInMonth: number;
+  totalSimulatedIncomesInMonth: number;
+  totalCashExpensesInMonth: number;
+  totalRealCashExpensesInMonth: number;
+  totalSimulatedCashExpensesInMonth: number;
+  totalReserveExpensesInMonth: number;
 }
 
 /**
  * Projects cumulative Caixa Livre (bancaLivre) day-by-day across `currentMonth`.
+ * - Tracks BOTH Provisionado (real saved items) and Simulado (future virtual recurring projections).
  * - Reserve-funded pending expenses (`isReserveTx`) do not reduce Caixa Livre.
- * - Any real pending cash items prior to `currentMonth` adjust `openingBalance` when viewing the current or future months.
+ * - Any pending cash items prior to `currentMonth` adjust `openingBalance` when viewing the current or future months.
  */
 export function computeDailyCashflowProjection(
   items: NormalizedPlannedItem[],
@@ -42,23 +64,43 @@ export function computeDailyCashflowProjection(
   const todayMonthStartStr = `${todayStr.slice(0, 7)}-01`;
 
   let priorBacklogNet = 0;
+  let priorBacklogRealNet = 0;
+
+  let totalIncomesInMonth = 0;
+  let totalRealIncomesInMonth = 0;
+  let totalSimulatedIncomesInMonth = 0;
+  let totalCashExpensesInMonth = 0;
+  let totalRealCashExpensesInMonth = 0;
+  let totalSimulatedCashExpensesInMonth = 0;
+  let totalReserveExpensesInMonth = 0;
 
   const dailyDeltas: Record<
     string,
-    { incomes: number; cashExpenses: number; reserveExpenses: number }
+    {
+      incomes: number;
+      cashExpenses: number;
+      reserveExpenses: number;
+      realIncomes: number;
+      simulatedIncomes: number;
+      realCashExpenses: number;
+      simulatedCashExpenses: number;
+    }
   > = {};
 
   items.forEach(item => {
     if (item.paymentStatus !== 'pending') return;
+    const isSimulated = Boolean(item.isProjectedRecurring);
 
     if (item.dateStr < monthStartStr) {
       // Include prior pending backlog only if viewing current or future month
       if (monthStartStr >= todayMonthStartStr) {
-        if (!item.isProjectedRecurring || item.dateStr >= todayStr) {
+        if (!isSimulated || item.dateStr >= todayStr) {
           if (item.kind === 'income') {
             priorBacklogNet += item.amount;
+            if (!isSimulated) priorBacklogRealNet += item.amount;
           } else if (!item.isReserveTx) {
             priorBacklogNet -= item.amount;
+            if (!isSimulated) priorBacklogRealNet -= item.amount;
           }
         }
       }
@@ -68,32 +110,77 @@ export function computeDailyCashflowProjection(
     if (item.dateStr > monthEndStr) return;
 
     if (!dailyDeltas[item.dateStr]) {
-      dailyDeltas[item.dateStr] = { incomes: 0, cashExpenses: 0, reserveExpenses: 0 };
+      dailyDeltas[item.dateStr] = {
+        incomes: 0,
+        cashExpenses: 0,
+        reserveExpenses: 0,
+        realIncomes: 0,
+        simulatedIncomes: 0,
+        realCashExpenses: 0,
+        simulatedCashExpenses: 0,
+      };
     }
+
+    const bucket = dailyDeltas[item.dateStr];
     if (item.kind === 'income') {
-      dailyDeltas[item.dateStr].incomes += item.amount;
+      bucket.incomes += item.amount;
+      totalIncomesInMonth += item.amount;
+      if (isSimulated) {
+        bucket.simulatedIncomes += item.amount;
+        totalSimulatedIncomesInMonth += item.amount;
+      } else {
+        bucket.realIncomes += item.amount;
+        totalRealIncomesInMonth += item.amount;
+      }
     } else if (item.isReserveTx) {
-      dailyDeltas[item.dateStr].reserveExpenses += item.amount;
+      bucket.reserveExpenses += item.amount;
+      totalReserveExpensesInMonth += item.amount;
     } else {
-      dailyDeltas[item.dateStr].cashExpenses += item.amount;
+      bucket.cashExpenses += item.amount;
+      totalCashExpensesInMonth += item.amount;
+      if (isSimulated) {
+        bucket.simulatedCashExpenses += item.amount;
+        totalSimulatedCashExpensesInMonth += item.amount;
+      } else {
+        bucket.realCashExpenses += item.amount;
+        totalRealCashExpensesInMonth += item.amount;
+      }
     }
   });
 
   const openingBalance = bancaLivre + priorBacklogNet;
+  const openingBalanceRealOnly = bancaLivre + priorBacklogRealNet;
   let running = openingBalance;
+  let runningReal = openingBalanceRealOnly;
 
   const daysInMonth = eachDayOfInterval({ start: monthStart, end: monthEnd });
   const balanceByDate: Record<string, DailyCashflowDay> = {};
   const timeline: DailyCashflowDay[] = [];
   const negativeDays = new Set<string>();
+  const negativeDaysRealOnly = new Set<string>();
   let lowestPoint: { dateStr: string; closing: number } | null = null;
+  let lowestRealPoint: { dateStr: string; closing: number } | null = null;
+  let peakPoint: { dateStr: string; closing: number } | null = null;
+  let peakRealPoint: { dateStr: string; closing: number } | null = null;
 
   daysInMonth.forEach(dayDate => {
     const dStr = format(dayDate, 'yyyy-MM-dd');
-    const delta = dailyDeltas[dStr] || { incomes: 0, cashExpenses: 0, reserveExpenses: 0 };
+    const delta = dailyDeltas[dStr] || {
+      incomes: 0,
+      cashExpenses: 0,
+      reserveExpenses: 0,
+      realIncomes: 0,
+      simulatedIncomes: 0,
+      realCashExpenses: 0,
+      simulatedCashExpenses: 0,
+    };
     const opening = running;
     const closing = opening + delta.incomes - delta.cashExpenses;
     running = closing;
+
+    const realOpening = runningReal;
+    const realClosing = realOpening + delta.realIncomes - delta.realCashExpenses;
+    runningReal = realClosing;
 
     const entry: DailyCashflowDay = {
       dateStr: dStr,
@@ -103,16 +190,31 @@ export function computeDailyCashflowProjection(
       cashExpenses: delta.cashExpenses,
       reserveExpenses: delta.reserveExpenses,
       closing,
+      realIncomes: delta.realIncomes,
+      simulatedIncomes: delta.simulatedIncomes,
+      realCashExpenses: delta.realCashExpenses,
+      simulatedCashExpenses: delta.simulatedCashExpenses,
+      realOpening,
+      realClosing,
     };
 
     balanceByDate[dStr] = entry;
     timeline.push(entry);
 
-    if (closing < 0) {
-      negativeDays.add(dStr);
-    }
+    if (closing < 0) negativeDays.add(dStr);
+    if (realClosing < 0) negativeDaysRealOnly.add(dStr);
+
     if (!lowestPoint || closing < lowestPoint.closing) {
       lowestPoint = { dateStr: dStr, closing };
+    }
+    if (!lowestRealPoint || realClosing < lowestRealPoint.closing) {
+      lowestRealPoint = { dateStr: dStr, closing: realClosing };
+    }
+    if (!peakPoint || closing > peakPoint.closing) {
+      peakPoint = { dateStr: dStr, closing };
+    }
+    if (!peakRealPoint || realClosing > peakRealPoint.closing) {
+      peakRealPoint = { dateStr: dStr, closing: realClosing };
     }
   });
 
@@ -120,10 +222,24 @@ export function computeDailyCashflowProjection(
     balanceByDate,
     timeline,
     lowestPoint,
+    lowestRealPoint,
+    peakPoint,
+    peakRealPoint,
     negativeDays,
+    negativeDaysRealOnly,
     openingBalance,
+    openingBalanceRealOnly,
     endingBalance: running,
+    endingBalanceRealOnly: runningReal,
     priorBacklogNet,
+    priorBacklogRealNet,
+    totalIncomesInMonth,
+    totalRealIncomesInMonth,
+    totalSimulatedIncomesInMonth,
+    totalCashExpensesInMonth,
+    totalRealCashExpensesInMonth,
+    totalSimulatedCashExpensesInMonth,
+    totalReserveExpensesInMonth,
   };
 }
 
@@ -222,12 +338,12 @@ export function exportMonthBillsCSV(
     const cardName = item.cardId ? (cardLookup[item.cardId]?.name || '') : '';
     const tipo = item.kind === 'income' ? 'Receita' : item.isCard ? 'Cartão' : 'Despesa';
     const status = item.isProjectedRecurring
-      ? 'Provisão Recorrente'
+      ? 'Simulação Recorrente'
       : item.paymentStatus === 'paid'
         ? item.kind === 'income'
           ? 'Recebida'
           : 'Quitada'
-        : 'Pendente';
+        : 'Provisionado';
     const origem = item.isReserveTx ? 'Reserva' : 'Caixa Livre';
     const cleanDesc = (item.description || '').replace(/^\[Cart[ãa]o [^\]]+\]\s*/i, '').trim();
     const signedAmount = (item.kind === 'income' ? item.amount : -item.amount)

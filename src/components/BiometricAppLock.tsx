@@ -162,7 +162,7 @@ export function BiometricAppLock({ userId, userEmail, onUnlocked }: BiometricApp
   if (!isLocked) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex flex-col items-center justify-center p-6 bg-background/95 backdrop-blur-xl animate-in fade-in duration-300">
+    <div className="fixed inset-0 z-50 flex flex-col items-center justify-center p-6 safe-overlay-pad bg-background/95 backdrop-blur-xl animate-in fade-in duration-300">
       {/* Background ambient glow */}
       <div className="absolute top-1/4 -left-12 w-72 h-72 bg-indigo-500/20 rounded-full blur-3xl pointer-events-none" />
       <div className="absolute bottom-1/4 -right-12 w-72 h-72 bg-emerald-500/15 rounded-full blur-3xl pointer-events-none" />

@@ -4679,12 +4679,13 @@ export function Dashboard() {
         />
       </div>
 
-      {/* Projeção Inteligente de Fluxo de Caixa Futuro (Híbrida: Contas Agendadas/Cartões + Média Variável) */}
+      {/* Projeção Inteligente de Fluxo de Caixa Futuro (Provisionado Real vs Simulado pelo Histórico) */}
       <FutureCashFlowCard
         bancaLivre={bancaLivre}
         totalInReserves={totalInReserves}
         transactions={transactions}
         reserveTransactions={reserveTransactions}
+        dividends={dividends}
         pastMonthsStats={pastMonthsStats}
         fallbackMonthlyIncome={((summary.totalIncome || 0) + (summary.rendimentosReserva || 0)) * (30 / Math.max(1, (dayList || []).length))}
         fallbackMonthlyExpense={((summary.perExpense || 0) + (summary.opExpensePuro || 0)) * (30 / Math.max(1, (dayList || []).length))}

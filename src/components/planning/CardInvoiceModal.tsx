@@ -181,7 +181,7 @@ export function CardInvoiceModal({
                     {isProjected && (
                       <>
                         <span aria-hidden="true">·</span>
-                        <span className="text-violet-600 dark:text-violet-400 font-bold">Provisão</span>
+                        <span className="text-violet-600 dark:text-violet-400 font-bold">Simulado</span>
                       </>
                     )}
                   </div>

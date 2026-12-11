@@ -42,27 +42,7 @@ export function MainLayout({ children }: { children?: React.ReactNode }) {
   const navigate = useNavigate();
   const [syncQueue, setSyncQueue] = useState<SyncTask[]>([]);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
-  const [isStandalone, setIsStandalone] = useState(() => {
-    if (typeof window === 'undefined') return false;
-    return (
-      window.matchMedia?.('(display-mode: standalone)').matches === true ||
-      Boolean((window.navigator as { standalone?: boolean }).standalone)
-    );
-  });
   const { settings } = useData();
-
-  React.useEffect(() => {
-    const mediaQuery = window.matchMedia?.('(display-mode: standalone)');
-    if (!mediaQuery) return;
-    const updateStandalone = () => {
-      setIsStandalone(
-        mediaQuery.matches || Boolean((window.navigator as { standalone?: boolean }).standalone)
-      );
-    };
-    updateStandalone();
-    mediaQuery.addEventListener?.('change', updateStandalone);
-    return () => mediaQuery.removeEventListener?.('change', updateStandalone);
-  }, []);
 
   // Watch session inactivity according to system settings timeout
   useSessionInactivity();
@@ -233,7 +213,7 @@ export function MainLayout({ children }: { children?: React.ReactNode }) {
 
   return (
     <MaintenanceGuard>
-      <div className="fixed inset-0 md:static flex flex-col md:block md:min-h-[100dvh] overflow-hidden md:overflow-visible bg-background text-foreground font-sans">
+      <div className="h-[100dvh] md:h-auto md:min-h-[100dvh] w-full flex flex-col md:block overflow-hidden md:overflow-visible bg-background text-foreground font-sans">
         {/* Desktop & Tablet Sidebar (Hidden on Mobile) */}
         <aside className="hidden md:flex flex-col fixed inset-y-0 left-0 w-64 lg:w-72 border-r border-border/70 bg-card/75 backdrop-blur-xl z-40 p-5 justify-between">
           <div className="space-y-6">
@@ -358,12 +338,14 @@ export function MainLayout({ children }: { children?: React.ReactNode }) {
           </div>
         </aside>
 
-        {/* Mobile Top Header (In-flow flex item so it stays pinned above the scroll container) */}
+        {/* Mobile Top Header (In-flow flex item so it stays pinned above the scroll container and below iPhone notch) */}
         <header
-          className="md:hidden shrink-0 relative border-b border-border/80 bg-background/95 backdrop-blur-md z-40 px-4 flex items-center justify-between"
+          className="md:hidden shrink-0 relative border-b border-border/80 bg-background/95 backdrop-blur-md z-40 flex items-center justify-between"
           style={{
-            paddingTop: 'calc(env(safe-area-inset-top, 0px) + 12px)',
-            paddingBottom: '12px',
+            paddingTop: 'max(10px, calc(env(safe-area-inset-top, 0px) + 10px))',
+            paddingBottom: '10px',
+            paddingLeft: 'max(16px, env(safe-area-inset-left, 0px))',
+            paddingRight: 'max(16px, env(safe-area-inset-right, 0px))',
           }}
         >
           <div 
@@ -413,15 +395,15 @@ export function MainLayout({ children }: { children?: React.ReactNode }) {
           </div>
         </main>
 
-        {/* REFINED MOBILE BOTTOM NAVIGATION (5 Primary Touch Targets - Locked to App Shell Bottom) */}
+        {/* REFINED MOBILE BOTTOM NAVIGATION (5 Primary Touch Targets - Locked cleanly above iOS Home Indicator) */}
         <nav 
           aria-label="Navegação inferior móvel"
-          className="md:hidden shrink-0 relative w-full border-t border-border/80 bg-background/95 backdrop-blur-xl z-40 px-2 shadow-[0_-4px_16px_rgba(0,0,0,0.08)] select-none touch-manipulation"
+          className="md:hidden shrink-0 relative w-full border-t border-border/80 bg-background/95 backdrop-blur-xl z-40 shadow-[0_-4px_16px_rgba(0,0,0,0.08)] select-none touch-manipulation"
           style={{
-            paddingTop: '5px',
-            paddingBottom: isStandalone
-              ? 'max(6px, min(14px, env(safe-area-inset-bottom, 0px)))'
-              : '6px',
+            paddingTop: '6px',
+            paddingBottom: 'max(8px, env(safe-area-inset-bottom, 0px))',
+            paddingLeft: 'max(8px, env(safe-area-inset-left, 0px))',
+            paddingRight: 'max(8px, env(safe-area-inset-right, 0px))',
           }}
         >
           <div className="flex items-center justify-around max-w-md mx-auto">
@@ -540,7 +522,13 @@ export function MainLayout({ children }: { children?: React.ReactNode }) {
             <div className="flex-1 w-full" onClick={() => setIsMobileMenuOpen(false)} />
 
             {/* Bottom Sheet Modal */}
-            <div className="bg-background border-t border-border/80 rounded-t-3xl shadow-2xl p-5 space-y-4 max-h-[85vh] overflow-y-auto animate-in slide-in-from-bottom-5 duration-200">
+            <div
+              className="bg-background border-t border-border/80 rounded-t-3xl shadow-2xl p-5 space-y-4 overflow-y-auto animate-in slide-in-from-bottom-5 duration-200"
+              style={{
+                maxHeight: 'calc(100dvh - env(safe-area-inset-top, 0px) - 24px)',
+                paddingBottom: 'max(20px, calc(env(safe-area-inset-bottom, 0px) + 16px))',
+              }}
+            >
               {/* Handlebar & Header */}
               <div className="flex items-center justify-between pb-2 border-b border-border/40">
                 <div className="flex items-center gap-2.5">
@@ -740,8 +728,8 @@ export function MainLayout({ children }: { children?: React.ReactNode }) {
         )}
         {/* SLOT CUSTOMIZATION MODAL (ACTIVATED VIA TRIPLE CLICK ON ANY TAB SLOT) */}
         {targetSlotToCustomize && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-md animate-in fade-in-50">
-            <div className="relative w-full max-w-md bg-card border border-border/80 rounded-3xl shadow-2xl overflow-hidden animate-in zoom-in-95 duration-200">
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 safe-overlay-pad bg-black/70 backdrop-blur-md animate-in fade-in-50">
+            <div className="relative w-full max-w-md bg-card border border-border/80 rounded-3xl shadow-2xl overflow-hidden safe-modal-max-h flex flex-col animate-in zoom-in-95 duration-200">
               {/* Modal Header */}
               <div className="flex items-center justify-between p-5 border-b border-border/50 bg-muted/20">
                 <div className="flex items-center gap-3">

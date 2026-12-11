@@ -124,16 +124,27 @@
   }
   body {
     @apply bg-background text-foreground;
+    min-height: 100%;
+    min-height: 100dvh;
+    margin: 0;
     overflow-x: clip;
     overscroll-behavior-x: none;
     touch-action: manipulation;
   }
   html {
-    @apply font-sans;
+    @apply font-sans bg-background;
+    height: 100%;
     overflow-x: clip;
     overscroll-behavior-x: none;
     touch-action: manipulation;
     -webkit-text-size-adjust: 100%;
+  }
+  #root {
+    min-height: 100%;
+    min-height: 100dvh;
+    width: 100%;
+    display: flex;
+    flex-direction: column;
   }
   @media (max-width: 639px) {
     input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
@@ -142,6 +153,17 @@
       font-size: 16px !important;
     }
   }
+}
+
+.safe-overlay-pad {
+  padding-top: max(16px, calc(env(safe-area-inset-top, 0px) + 12px));
+  padding-bottom: max(16px, calc(env(safe-area-inset-bottom, 0px) + 12px));
+  padding-left: max(12px, env(safe-area-inset-left, 0px));
+  padding-right: max(12px, env(safe-area-inset-right, 0px));
+}
+
+.safe-modal-max-h {
+  max-height: calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 28px);
 }
 
 @media print {
