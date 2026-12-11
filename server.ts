@@ -695,23 +695,8 @@ async function startServer() {
 
     app.use((req, res, next) => {
       const accept = req.headers.accept || '';
-      const isHtmlRequest =
-        req.method === 'GET' &&
-        (accept.includes('text/html') || req.path === '/' || req.path.endsWith('.html'));
-      const isDevSourceRequest =
-        req.method === 'GET' &&
-        (req.path.startsWith('/src/') || req.path.startsWith('/@vite/') || req.path.startsWith('/@react-refresh'));
-
-      if (isHtmlRequest || isDevSourceRequest) {
-        const origSetHeader = res.setHeader.bind(res);
-        origSetHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
-        origSetHeader('Pragma', 'no-cache');
-        res.setHeader = ((name: string, value: number | string | readonly string[]) => {
-          if (name.toLowerCase() === 'cache-control') {
-            return origSetHeader(name, 'no-store, no-cache, must-revalidate');
-          }
-          return origSetHeader(name, value);
-        }) as typeof res.setHeader;
+      if (req.method === 'GET' && (accept.includes('text/html') || req.path === '/' || req.path.endsWith('.html'))) {
+        res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
       }
       next();
     });

@@ -14,17 +14,6 @@ initDebugLogger();
 
 // Clean up any leftover Service Worker / Workbox caches in dev mode so restarts never freeze on stale assets
 if (typeof window !== 'undefined') {
-  try {
-    sessionStorage.removeItem('motogestao_boot_recovery_ts');
-    const currentUrl = new URL(window.location.href);
-    if (currentUrl.searchParams.has('_r')) {
-      currentUrl.searchParams.delete('_r');
-      window.history.replaceState({}, '', currentUrl.pathname + currentUrl.search + currentUrl.hash);
-    }
-  } catch {
-    // ignore URL/storage cleanup errors
-  }
-
   if (import.meta.env.DEV) {
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker
@@ -57,15 +46,7 @@ if (typeof window !== 'undefined') {
 
   window.addEventListener('vite:preloadError', event => {
     event.preventDefault();
-    try {
-      const last = Number(sessionStorage.getItem('motogestao_preload_reload_ts') || '0');
-      if (Date.now() - last > 15000) {
-        sessionStorage.setItem('motogestao_preload_reload_ts', String(Date.now()));
-        window.location.reload();
-      }
-    } catch {
-      window.location.reload();
-    }
+    window.location.reload();
   });
 }
 
