@@ -1,8 +1,32 @@
-import React from 'react';
-import { Bike, Sparkles, ShieldCheck, Loader2 } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { Bike, Sparkles, ShieldCheck, Loader2, WifiOff } from 'lucide-react';
+import { getSyncEffectiveUserId } from '../lib/authUtils';
 
-export function PageLoadingFallback() {
-  const [clickCount, setClickCount] = React.useState(0);
+interface PageLoadingFallbackProps {
+  onEnterOffline?: () => void;
+  showOfflineImmediately?: boolean;
+}
+
+export function PageLoadingFallback({ onEnterOffline, showOfflineImmediately }: PageLoadingFallbackProps = {}) {
+  const [clickCount, setClickCount] = useState(0);
+  const [showSlowOfflineOption, setShowSlowOfflineOption] = useState(() => {
+    if (showOfflineImmediately) return true;
+    if (typeof navigator !== 'undefined' && !navigator.onLine) return true;
+    return false;
+  });
+  const [hasSavedAccount, setHasSavedAccount] = useState(() => Boolean(getSyncEffectiveUserId()));
+
+  useEffect(() => {
+    setHasSavedAccount(Boolean(getSyncEffectiveUserId()));
+    if (showSlowOfflineOption) return;
+
+    const timer = setTimeout(() => {
+      setHasSavedAccount(Boolean(getSyncEffectiveUserId()));
+      setShowSlowOfflineOption(true);
+    }, 2500);
+
+    return () => clearTimeout(timer);
+  }, [showSlowOfflineOption]);
 
   const handleLogoClick = () => {
     const nextCount = clickCount + 1;
@@ -11,15 +35,25 @@ export function PageLoadingFallback() {
       setClickCount(0);
     } else {
       setClickCount(nextCount);
-      const timer = setTimeout(() => setClickCount(0), 2000);
-      return () => clearTimeout(timer);
+      setTimeout(() => setClickCount(0), 2000);
+    }
+  };
+
+  const handleEnterOffline = () => {
+    try {
+      sessionStorage.setItem('motogestao_force_offline', '1');
+    } catch {}
+    if (onEnterOffline) {
+      onEnterOffline();
+    } else {
+      window.dispatchEvent(new CustomEvent('motogestao-enter-offline'));
     }
   };
 
   return (
-    <div className="min-h-[70vh] w-full flex flex-col items-center justify-center p-4 sm:p-6 transition-all duration-300">
+    <div className="min-h-[100dvh] w-full flex flex-col items-center justify-center p-4 sm:p-6 transition-all duration-300">
       {/* Central Glassmorphic Executive Card */}
-      <div className="max-w-sm w-full bg-card/85 border border-border/80 rounded-3xl p-6 sm:p-8 shadow-2xl backdrop-blur-2xl flex flex-col items-center text-center space-y-6 relative overflow-hidden">
+      <div className="max-w-sm w-full bg-card/85 border border-border/80 rounded-3xl p-6 sm:p-8 shadow-2xl backdrop-blur-2xl flex flex-col items-center text-center space-y-5 relative overflow-hidden">
         
         {/* Subtle Ambient Background Glows */}
         <div className="absolute -top-12 -left-12 w-32 h-32 bg-primary/15 rounded-full blur-2xl pointer-events-none animate-pulse" />
@@ -61,11 +95,24 @@ export function PageLoadingFallback() {
           </div>
         </div>
 
-        {/* Skeleton Shimmer Preview Placeholders */}
-        <div className="w-full space-y-2 pt-2 z-10 border-t border-border/40">
-          <div className="h-2.5 w-3/4 bg-muted/60 rounded-full animate-pulse mx-auto" />
-          <div className="h-2 w-1/2 bg-muted/40 rounded-full animate-pulse mx-auto" />
-        </div>
+        {/* Slow Load / Offline Entry Option */}
+        {showSlowOfflineOption && (
+          <div className="w-full pt-3 z-10 border-t border-border/50 space-y-2.5 animate-in fade-in slide-in-from-bottom-2 duration-300">
+            <p className="text-[11px] text-muted-foreground leading-snug">
+              {hasSavedAccount
+                ? 'Conexão lenta ou sem internet? Entre usando os dados salvos no aparelho.'
+                : 'A conexão está demorando para responder.'}
+            </p>
+            <button
+              type="button"
+              onClick={handleEnterOffline}
+              className="w-full h-11 px-4 rounded-2xl bg-amber-600 hover:bg-amber-700 active:scale-[0.98] text-white font-bold text-xs flex items-center justify-center gap-2 shadow-lg shadow-amber-600/20 transition-all cursor-pointer touch-manipulation"
+            >
+              <WifiOff className="w-4 h-4" />
+              <span>Entrar Off-line</span>
+            </button>
+          </div>
+        )}
 
       </div>
     </div>

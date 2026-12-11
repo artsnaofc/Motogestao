@@ -11,10 +11,12 @@ type LogListener = (logs: LogEntry[]) => void;
 
 const MAX_LOGS = 250;
 const STORAGE_KEY = 'motogestao_debug_logs';
+const DEBUG_ENABLED_KEY = 'motogestao_debug_enabled';
 
 let logsMemory: LogEntry[] = [];
-let listeners: Set<LogListener> = new Set();
+const listeners: Set<LogListener> = new Set();
 let isInitialized = false;
+let isConsoleHooked = false;
 
 // Format arguments nicely into printable strings
 function formatArg(arg: any): string {
@@ -59,7 +61,7 @@ function notifyListeners() {
   listeners.forEach(fn => {
     try {
       fn(logsCopy);
-    } catch (e) {
+    } catch {
       // ignore listener errors
     }
   });
@@ -69,9 +71,8 @@ function notifyListeners() {
 export function addLogEntry(level: LogEntry['level'], message: string, ...args: any[]) {
   const now = new Date();
   const timeStr = now.toLocaleTimeString('pt-BR', { hour12: false }) + '.' + String(now.getMilliseconds()).padStart(3, '0');
-  
   const formattedArgs = args.length > 0 ? args.map(formatArg) : undefined;
-  
+
   const entry: LogEntry = {
     id: Math.random().toString(36).substring(2, 9) + '_' + Date.now(),
     timestamp: timeStr,
@@ -88,11 +89,13 @@ export function addLogEntry(level: LogEntry['level'], message: string, ...args: 
   notifyListeners();
 }
 
-export function initDebugLogger() {
-  if (isInitialized || typeof window === 'undefined') return;
-  isInitialized = true;
+export function enableVerboseConsoleCapture() {
+  if (isConsoleHooked || typeof window === 'undefined') return;
+  isConsoleHooked = true;
 
-  loadLogsFromStorage();
+  try {
+    localStorage.setItem(DEBUG_ENABLED_KEY, '1');
+  } catch {}
 
   const originalLog = console.log;
   const originalInfo = console.info;
@@ -122,7 +125,15 @@ export function initDebugLogger() {
     const msg = typeof args[0] === 'string' ? args[0] : formatArg(args[0]);
     addLogEntry('error', msg, ...args.slice(1));
   };
+}
 
+export function initDebugLogger() {
+  if (isInitialized || typeof window === 'undefined') return;
+  isInitialized = true;
+
+  loadLogsFromStorage();
+
+  // Always capture fatal errors with minimal runtime cost
   window.addEventListener('error', (event) => {
     addLogEntry('error', `[Uncaught Exception] ${event.message}`, {
       filename: event.filename,
@@ -137,7 +148,20 @@ export function initDebugLogger() {
     addLogEntry('error', `[Unhandled Rejection] ${reason?.message || reason}`, reason);
   });
 
-  addLogEntry('info', '🚀 DebugLogger inicializado com sucesso.');
+  const shouldHookConsole =
+    import.meta.env.DEV ||
+    (() => {
+      try {
+        return localStorage.getItem(DEBUG_ENABLED_KEY) === '1';
+      } catch {
+        return false;
+      }
+    })();
+
+  if (shouldHookConsole) {
+    enableVerboseConsoleCapture();
+    addLogEntry('info', '🚀 DebugLogger inicializado com sucesso.');
+  }
 }
 
 export function getDebugLogs(): LogEntry[] {
@@ -155,6 +179,8 @@ export function clearDebugLogs() {
 }
 
 export function subscribeDebugLogs(listener: LogListener): () => void {
+  // Enable verbose capture on demand if user opens the debug console
+  enableVerboseConsoleCapture();
   listeners.add(listener);
   listener([...logsMemory]);
   return () => {

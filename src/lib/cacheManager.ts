@@ -111,12 +111,17 @@ class AppCacheManager {
       console.warn(`[CacheManager] Falha ao persistir '${key}' no IndexedDB:`, err);
     });
 
-    // 3. Selective L3 LocalStorage sync for small critical config items only (< 40KB)
+    // 3. Selective L3 LocalStorage sync for small critical config items (< 65KB) and always for sync queues (< 500KB)
     try {
-      const isLightweight = typeof value !== 'object' || (Array.isArray(value) ? (value as any[]).length < 50 : true);
+      const isSyncQueue = namespace === 'sync' || fullKey.includes('sync_queue');
+      const isLightweight =
+        isSyncQueue ||
+        typeof value !== 'object' ||
+        (Array.isArray(value) ? (value as any[]).length < 50 : true);
       if (isLightweight) {
         const serialized = JSON.stringify(envelope);
-        if (serialized.length < 65000) {
+        const maxChars = isSyncQueue ? 500000 : 65000;
+        if (serialized.length < maxChars) {
           localStorage.setItem(fullKey, serialized);
         }
       }

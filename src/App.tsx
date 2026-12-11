@@ -1,17 +1,7 @@
+import React, { Suspense, lazy, useEffect, useState, useCallback } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { Toaster } from './components/ui/sonner';
-import { Login } from './pages/Login';
-import { Dashboard } from './pages/Dashboard';
-import { History } from './pages/History';
-import { AddTransaction } from './pages/AddTransaction';
-import { Profile } from './pages/Profile';
-import { Reserves } from './pages/Reserves';
-import { Investments } from './pages/Investments';
-import Admin from './pages/Admin';
-import FreightQuotePage from './pages/FreightQuote';
-import { PlanningCalendar } from './pages/PlanningCalendar';
 import { DataProvider } from './contexts/DataContext';
-import React, { useEffect, useState } from 'react';
 import { supabase } from './lib/supabase';
 import { Session } from '@supabase/supabase-js';
 import { setCachedUser, getEffectiveUser } from './lib/authUtils';
@@ -21,6 +11,86 @@ import { ErrorBoundary } from './components/ErrorBoundary';
 import { ScrollManager } from './components/ScrollManager';
 import { DebugConsoleModal } from './components/DebugConsoleModal';
 import { BiometricAppLock } from './components/BiometricAppLock';
+
+// Retry wrapper for lazy-loaded route chunks after dev server restarts or deploys
+function lazyWithRetry<T extends React.ComponentType<any>>(
+  factory: () => Promise<{ default: T }>,
+  chunkName: string
+) {
+  return lazy(async () => {
+    try {
+      return await factory();
+    } catch (err) {
+      const key = `motogestao_chunk_retry_${chunkName}`;
+      try {
+        const last = Number(sessionStorage.getItem(key) || '0');
+        if (Date.now() - last > 20000 && navigator.onLine) {
+          sessionStorage.setItem(key, String(Date.now()));
+          if ('caches' in window) {
+            const keys = await caches.keys();
+            await Promise.all(keys.map(k => caches.delete(k)));
+          }
+          window.location.reload();
+        }
+      } catch {
+        // fallback to throwing so ErrorBoundary displays a clean error card
+      }
+      throw err;
+    }
+  });
+}
+
+const Login = lazyWithRetry(
+  () => import('./pages/Login').then(m => ({ default: m.Login })),
+  'login'
+);
+const Dashboard = lazyWithRetry(
+  () => import('./pages/Dashboard').then(m => ({ default: m.Dashboard })),
+  'dashboard'
+);
+const History = lazyWithRetry(
+  () => import('./pages/History').then(m => ({ default: m.History })),
+  'history'
+);
+const AddTransaction = lazyWithRetry(
+  () => import('./pages/AddTransaction').then(m => ({ default: m.AddTransaction })),
+  'add-transaction'
+);
+const Profile = lazyWithRetry(
+  () => import('./pages/Profile').then(m => ({ default: m.Profile })),
+  'profile'
+);
+const Reserves = lazyWithRetry(
+  () => import('./pages/Reserves').then(m => ({ default: m.Reserves })),
+  'reserves'
+);
+const Investments = lazyWithRetry(
+  () => import('./pages/Investments').then(m => ({ default: m.Investments })),
+  'investments'
+);
+const Admin = lazyWithRetry(() => import('./pages/Admin'), 'admin');
+const FreightQuotePage = lazyWithRetry(() => import('./pages/FreightQuote'), 'freight');
+const PlanningCalendar = lazyWithRetry(
+  () => import('./pages/PlanningCalendar').then(m => ({ default: m.PlanningCalendar })),
+  'planning'
+);
+
+function buildOfflineSession(effUser: { id: string; email?: string }): Session {
+  return {
+    user: {
+      id: effUser.id,
+      email: effUser.email,
+      app_metadata: {},
+      user_metadata: {},
+      aud: 'authenticated',
+      created_at: new Date().toISOString(),
+    },
+    access_token: 'offline_token',
+    token_type: 'bearer',
+    expires_in: 999999,
+    refresh_token: 'offline_refresh',
+  } as any;
+}
 
 // Auth guard outside App to prevent recreation
 const PrivateRoute = ({ session, children }: { session: Session | null; children: React.ReactNode }) => {
@@ -35,9 +105,50 @@ export default function App() {
   const [loading, setLoading] = useState(true);
   const [showDebugModal, setShowDebugModal] = useState(false);
 
+  const enterOfflineSession = useCallback(async () => {
+    try {
+      sessionStorage.setItem('motogestao_force_offline', '1');
+      window.dispatchEvent(new CustomEvent('motogestao-offline-state-changed'));
+    } catch {}
+
+    try {
+      const effUser = await getEffectiveUser();
+      if (effUser) {
+        setCachedUser(effUser);
+        setSession(prev => prev || buildOfflineSession(effUser));
+      } else {
+        setSession(prev => prev || null);
+      }
+    } catch {
+      // ignore fallback lookup error
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
   useEffect(() => {
+    let mounted = true;
+
     const initAuth = async () => {
       try {
+        const isForcedOffline =
+          (typeof sessionStorage !== 'undefined' && sessionStorage.getItem('motogestao_force_offline') === '1') ||
+          (typeof navigator !== 'undefined' && !navigator.onLine);
+
+        // If offline or user explicitly selected offline mode, resolve immediately from local cache without network wait
+        if (isForcedOffline) {
+          const effUser = await getEffectiveUser();
+          if (!mounted) return;
+          if (effUser) {
+            setCachedUser(effUser);
+            setSession(buildOfflineSession(effUser));
+          } else {
+            setSession(null);
+          }
+          setLoading(false);
+          return;
+        }
+
         const sessionResult = await Promise.race([
           supabase.auth.getSession(),
           new Promise<{ data: { session: null }; error: Error }>(resolve =>
@@ -47,6 +158,9 @@ export default function App() {
             )
           ),
         ]);
+
+        if (!mounted) return;
+
         const {
           data: { session },
           error,
@@ -58,25 +172,12 @@ export default function App() {
           setCachedUser({ id: session.user.id, email: session.user.email });
           setSession(session);
         } else {
-          // If offline or session returned null, check for cached effective user
+          // If offline or session timed out/returned null, check for cached effective user
           const effUser = await getEffectiveUser();
+          if (!mounted) return;
           if (effUser) {
             setCachedUser(effUser);
-            // Construct a lightweight offline session object so PrivateRoute lets the user through
-            setSession({
-              user: {
-                id: effUser.id,
-                email: effUser.email,
-                app_metadata: {},
-                user_metadata: {},
-                aud: 'authenticated',
-                created_at: new Date().toISOString(),
-              },
-              access_token: 'offline_token',
-              token_type: 'bearer',
-              expires_in: 999999,
-              refresh_token: 'offline_refresh',
-            } as any);
+            setSession(buildOfflineSession(effUser));
           } else {
             setSession(null);
           }
@@ -84,17 +185,22 @@ export default function App() {
       } catch (err) {
         console.error('[Finanças Pro - Auth Catch] Failed to check auth session:', err);
         const effUser = await getEffectiveUser();
+        if (!mounted) return;
         if (effUser) {
-          setSession({
-            user: { id: effUser.id, email: effUser.email },
-          } as any);
+          setSession(buildOfflineSession(effUser));
         }
       } finally {
-        setLoading(false);
+        if (mounted) setLoading(false);
       }
     };
 
     initAuth();
+
+    const handleEnterOfflineEvent = () => {
+      enterOfflineSession();
+    };
+
+    window.addEventListener('motogestao-enter-offline', handleEnterOfflineEvent);
 
     const {
       data: { subscription },
@@ -106,11 +212,13 @@ export default function App() {
         setCachedUser({ id: newSession.user.id, email: newSession.user.email });
       } else if (event === 'SIGNED_OUT') {
         setCachedUser(null);
+        try {
+          sessionStorage.removeItem('motogestao_force_offline');
+        } catch {}
       }
 
       setSession(prevSession => {
         if (!newSession && event !== 'SIGNED_OUT' && prevSession?.user) {
-          // Keep offline cached session active unless explicit SIGNED_OUT
           return prevSession;
         }
         if (prevSession?.access_token === newSession?.access_token && prevSession?.user?.id === newSession?.user?.id) {
@@ -120,8 +228,12 @@ export default function App() {
       });
     });
 
-    return () => subscription.unsubscribe();
-  }, []);
+    return () => {
+      mounted = false;
+      window.removeEventListener('motogestao-enter-offline', handleEnterOfflineEvent);
+      subscription.unsubscribe();
+    };
+  }, [enterOfflineSession]);
 
   // Keyboard shortcut listener for devtools and debug console
   useEffect(() => {
@@ -159,38 +271,40 @@ export default function App() {
       <BrowserRouter>
         <ScrollManager />
         {loading ? (
-          <PageLoadingFallback />
+          <PageLoadingFallback onEnterOffline={enterOfflineSession} />
         ) : (
-          <Routes>
-            <Route path="/login" element={!session ? <Login /> : <Navigate to="/" replace />} />
-            
-            {/* Authenticated Layout and Application Routes */}
-            <Route
-              element={
-                <PrivateRoute session={session}>
-                  <DataProvider key={session?.user?.id || 'anon'} userId={session?.user?.id}>
-                    <MainLayout />
-                  </DataProvider>
-                </PrivateRoute>
-              }
-            >
-              <Route path="/" element={<Dashboard />} />
-              <Route path="/history" element={<History />} />
-              <Route path="/add" element={<AddTransaction />} />
-              <Route path="/add-transaction" element={<AddTransaction />} />
-              <Route path="/freight" element={<FreightQuotePage />} />
-              <Route path="/planning" element={<PlanningCalendar />} />
-              <Route path="/reserves" element={<Reserves />} />
-              <Route path="/vehicles" element={<Navigate to="/freight?tab=vehicles" replace />} />
-              <Route path="/vehicles/*" element={<Navigate to="/freight?tab=vehicles" replace />} />
-              <Route path="/investments" element={<Investments />} />
-              <Route path="/admin" element={<Admin />} />
-              <Route path="/profile" element={<Profile />} />
-            </Route>
+          <Suspense fallback={<PageLoadingFallback onEnterOffline={enterOfflineSession} />}>
+            <Routes>
+              <Route path="/login" element={!session ? <Login /> : <Navigate to="/" replace />} />
+              
+              {/* Authenticated Layout and Application Routes */}
+              <Route
+                element={
+                  <PrivateRoute session={session}>
+                    <DataProvider key={session?.user?.id || 'anon'} userId={session?.user?.id}>
+                      <MainLayout />
+                    </DataProvider>
+                  </PrivateRoute>
+                }
+              >
+                <Route path="/" element={<Dashboard />} />
+                <Route path="/history" element={<History />} />
+                <Route path="/add" element={<AddTransaction />} />
+                <Route path="/add-transaction" element={<AddTransaction />} />
+                <Route path="/freight" element={<FreightQuotePage />} />
+                <Route path="/planning" element={<PlanningCalendar />} />
+                <Route path="/reserves" element={<Reserves />} />
+                <Route path="/vehicles" element={<Navigate to="/freight?tab=vehicles" replace />} />
+                <Route path="/vehicles/*" element={<Navigate to="/freight?tab=vehicles" replace />} />
+                <Route path="/investments" element={<Investments />} />
+                <Route path="/admin" element={<Admin />} />
+                <Route path="/profile" element={<Profile />} />
+              </Route>
 
-            {/* Fallback to root */}
-            <Route path="*" element={<Navigate to="/" replace />} />
-          </Routes>
+              {/* Fallback to root */}
+              <Route path="*" element={<Navigate to="/" replace />} />
+            </Routes>
+          </Suspense>
         )}
         <Toaster position="top-center" richColors />
         {session?.user && (
@@ -201,4 +315,3 @@ export default function App() {
     </ErrorBoundary>
   );
 }
-

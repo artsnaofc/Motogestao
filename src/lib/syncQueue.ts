@@ -22,24 +22,48 @@ class SyncQueueManager {
 
   constructor() {
     if (typeof window !== 'undefined') {
+      const tryResumeSync = () => {
+        if (navigator.onLine && sessionStorage.getItem('motogestao_force_offline') !== '1') {
+          if (this.getQueue().length > 1) {
+            this.hadMultipleOfflineTasks = true;
+          }
+          if (this.retryBackoffTimeout) {
+            clearTimeout(this.retryBackoffTimeout);
+            this.retryBackoffTimeout = null;
+          }
+          this.processQueue();
+        }
+      };
+
       window.addEventListener('online', () => {
         console.log('[SyncQueue] Dispositivo voltou a ficar online. Retomando processamento...');
-        if (this.getQueue().length > 1) {
-          this.hadMultipleOfflineTasks = true;
-        }
-        if (this.retryBackoffTimeout) {
-          clearTimeout(this.retryBackoffTimeout);
-          this.retryBackoffTimeout = null;
-        }
-        this.processQueue();
+        tryResumeSync();
       });
 
-      // Process queue shortly after boot
-      setTimeout(() => this.processQueue(), 500);
+      window.addEventListener('focus', tryResumeSync);
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') {
+          tryResumeSync();
+        }
+      });
+
+      // Ensure IndexedDB L2 cache is hydrated before reading/processing saved offline tasks on reopen
+      cacheManager.init().then(() => {
+        const hydratedQueue = this.getQueue();
+        this.notifyListeners(hydratedQueue);
+        if (hydratedQueue.length > 0 && navigator.onLine && sessionStorage.getItem('motogestao_force_offline') !== '1') {
+          this.processQueue();
+        }
+      }).catch(() => {});
 
       // Safe heartbeat poll every 30 seconds
       setInterval(() => {
-        if (navigator.onLine && this.getPendingCount() > 0 && !this.processing) {
+        if (
+          navigator.onLine &&
+          sessionStorage.getItem('motogestao_force_offline') !== '1' &&
+          this.getPendingCount() > 0 &&
+          !this.processing
+        ) {
           this.processQueue();
         }
       }, 30000);

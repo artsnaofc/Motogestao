@@ -103,7 +103,8 @@ export async function getEffectiveUser(forceNetworkRefresh = false): Promise<Eff
     }
   }
 
-  // 3. Fallback to AppCacheManager
+  // 3. Fallback to AppCacheManager (ensure IndexedDB L2 has finished hydrating)
+  await cacheManager.init();
   const cached = cacheManager.get<EffectiveUser>(CURRENT_USER_KEY);
   if (cached?.id) {
     return cached;

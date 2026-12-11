@@ -317,6 +317,40 @@ export function DataProvider({ children, userId: propUserId }: { children: React
     settingsRef.current = settings;
   }, [settings]);
 
+  // Fast L2 IndexedDB hydration on mount (essential when > 50 items are stored in IDB and app opens offline)
+  useEffect(() => {
+    let cancelled = false;
+    cacheManager.init().then(() => {
+      if (cancelled) return;
+      const uid = propUserId || localStorage.getItem('financas_pro_last_user_id') || cacheManager.get<string>('current_user_id');
+      if (!uid) return;
+      const lastKnownOwner = cacheManager.get<string>('last_known_owner_id');
+      const allowLastKnown = lastKnownOwner === uid;
+
+      const localSettings = cacheManager.get<UserSettings>(`user_settings_${uid}`) || (allowLastKnown ? cacheManager.get<UserSettings>('last_known_user_settings') : null);
+      if (localSettings) setSettings(prev => prev || localSettings);
+
+      const localTxs = cacheManager.get<Transaction[]>(`transactions_${uid}`) || (allowLastKnown ? cacheManager.get<Transaction[]>('last_known_transactions') : null);
+      if (localTxs && localTxs.length > 0) setTransactions(prev => (prev.length === 0 ? localTxs : prev));
+
+      const localRes = cacheManager.get<Reserve[]>(`reserves_${uid}`) || (allowLastKnown ? cacheManager.get<Reserve[]>('last_known_reserves') : null);
+      if (localRes && localRes.length > 0) setReserves(prev => (prev.length === 0 ? localRes : prev));
+
+      const localRts = cacheManager.get<ReserveTransaction[]>(`reserve_transactions_${uid}`) || (allowLastKnown ? cacheManager.get<ReserveTransaction[]>('last_known_reserve_transactions') : null);
+      if (localRts && localRts.length > 0) setReserveTransactions(prev => (prev.length === 0 ? localRts : prev));
+
+      const localIts = cacheManager.get<InvestmentTransaction[]>(`investment_transactions_${uid}`) || (allowLastKnown ? cacheManager.get<InvestmentTransaction[]>('last_known_investment_transactions') : null);
+      if (localIts && localIts.length > 0) setInvestmentTransactions(prev => (prev.length === 0 ? localIts : prev));
+
+      const localDivs = cacheManager.get<Dividend[]>(`dividends_${uid}`) || (allowLastKnown ? cacheManager.get<Dividend[]>('last_known_dividends') : null);
+      if (localDivs && localDivs.length > 0) setDividends(prev => (prev.length === 0 ? localDivs : prev));
+    }).catch(() => {});
+
+    return () => {
+      cancelled = true;
+    };
+  }, [propUserId]);
+
   const lastFetchTimestampRef = useRef<number>(0);
   const REFRESH_COOLDOWN_MS = 15000; // 15 seconds cooldown for background/silent refreshes
 
@@ -335,6 +369,7 @@ export function DataProvider({ children, userId: propUserId }: { children: React
     activeRefreshPromise = (async () => {
       if (!silent && !settingsRef.current) setLoading(true);
       try {
+        await cacheManager.init();
         const userId = propUserId || (await getEffectiveUserId());
         if (!userId) {
           if (!silent) setLoading(false);
@@ -365,9 +400,13 @@ export function DataProvider({ children, userId: propUserId }: { children: React
         const localDivs = cacheManager.get<Dividend[]>(`dividends_${userId}`) || (allowLastKnown ? cacheManager.get<Dividend[]>('last_known_dividends') : null);
         if (localDivs) setDividends(localDivs);
 
-        // If device is offline, stop right here! Cache is already loaded and UI is intact!
-        if (typeof navigator !== 'undefined' && !navigator.onLine) {
-          console.log('[Finanças Pro - DataContext] Dispositivo offline. Dados servidos do cache local.');
+        const isForcedOffline =
+          typeof sessionStorage !== 'undefined' &&
+          sessionStorage.getItem('motogestao_force_offline') === '1';
+
+        // If device is offline or user explicitly chose offline entry, stop right here! Cache is already loaded and UI is intact!
+        if ((typeof navigator !== 'undefined' && !navigator.onLine) || isForcedOffline) {
+          console.log('[Finanças Pro - DataContext] Modo offline ativo. Dados servidos do cache local.');
           if (!silent) setLoading(false);
           return;
         }
