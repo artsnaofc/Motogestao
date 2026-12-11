@@ -71,7 +71,7 @@ export const OfflineIndicator: React.FC = () => {
               setIsModalOpen(true);
             }
           }}
-          className={`fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom,0px))] md:bottom-6 left-4 right-4 md:right-auto md:max-w-md z-30 flex items-center justify-between gap-3 rounded-2xl px-4 py-3 shadow-xl backdrop-blur-md border animate-in fade-in slide-in-from-bottom-3 cursor-pointer group select-none transition-all active:scale-[0.98] touch-manipulation ${
+          className={`fixed bottom-[calc(3.75rem+env(safe-area-inset-bottom,0px)*0.45)] md:bottom-6 left-4 right-4 md:right-auto md:max-w-md z-30 flex items-center justify-between gap-3 rounded-2xl px-4 py-3 shadow-xl backdrop-blur-md border animate-in fade-in slide-in-from-bottom-3 cursor-pointer group select-none transition-all active:scale-[0.98] touch-manipulation ${
             isOfflineMode
               ? 'bg-amber-600/95 hover:bg-amber-600 text-white border-amber-400/40 ring-1 ring-amber-300/30'
               : 'bg-indigo-600/95 hover:bg-indigo-600 text-white border-indigo-400/40 ring-1 ring-indigo-300/30'

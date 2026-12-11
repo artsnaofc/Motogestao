@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { Suspense, useState } from 'react';
 import { Link, useLocation, useNavigate, Outlet } from 'react-router-dom';
 import { Home, List, PlusCircle, User, PiggyBank, TrendingUp, Bike, Sparkles, LogOut, ChevronRight, ShieldCheck, Terminal, Cloud, RefreshCw, Truck, Menu, X, Plus, ReceiptText, Scale, RotateCcw, CalendarRange } from 'lucide-react';
 import { supabase } from '../lib/supabase';
@@ -11,6 +11,7 @@ import { useSessionInactivity } from '../lib/useSessionInactivity';
 import { systemSettings } from '../lib/systemSettings';
 import { PWAInstallButton } from './PWAInstallButton';
 import { OfflineIndicator } from './OfflineIndicator';
+import { RouteLoadingFallback } from './RouteLoadingFallback';
 import { toast } from '@/lib/toast';
 
 export interface PageOption {
@@ -42,7 +43,27 @@ export function MainLayout({ children }: { children?: React.ReactNode }) {
   const navigate = useNavigate();
   const [syncQueue, setSyncQueue] = useState<SyncTask[]>([]);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const [settledPathname, setSettledPathname] = useState(location.pathname);
   const { settings } = useData();
+
+  React.useEffect(() => {
+    if (settledPathname === location.pathname) return;
+    let rafId = 0;
+    const fallbackTimer = setTimeout(() => {
+      setSettledPathname(location.pathname);
+    }, 120);
+
+    rafId = requestAnimationFrame(() => {
+      setSettledPathname(location.pathname);
+    });
+
+    return () => {
+      if (rafId) cancelAnimationFrame(rafId);
+      clearTimeout(fallbackTimer);
+    };
+  }, [location.pathname, settledPathname]);
+
+  const isRouteSwitching = settledPathname !== location.pathname;
 
   // Watch session inactivity according to system settings timeout
   useSessionInactivity();
@@ -345,8 +366,8 @@ export function MainLayout({ children }: { children?: React.ReactNode }) {
         <header
           className="md:hidden shrink-0 relative border-b border-border/80 bg-background/95 backdrop-blur-md z-40 flex items-center justify-between"
           style={{
-            paddingTop: 'max(10px, calc(env(safe-area-inset-top, 0px) + 10px))',
-            paddingBottom: '10px',
+            paddingTop: 'max(8px, calc(env(safe-area-inset-top, 0px) + 4px))',
+            paddingBottom: '8px',
             paddingLeft: 'max(16px, env(safe-area-inset-left, 0px))',
             paddingRight: 'max(16px, env(safe-area-inset-right, 0px))',
           }}
@@ -390,26 +411,32 @@ export function MainLayout({ children }: { children?: React.ReactNode }) {
         {/* Main Content Area (Dedicated mobile scroll container so bottom nav never detaches) */}
         <main
           id="main-scroll-container"
-          className="flex-1 min-h-0 overflow-y-auto overscroll-y-contain md:overflow-visible w-full md:pl-64 lg:pl-72 pb-3 md:pb-12 flex flex-col min-w-0"
+          className="flex-1 min-h-0 overflow-y-auto overscroll-y-contain md:overflow-visible w-full md:pl-64 lg:pl-72 pb-1 md:pb-10 flex flex-col min-w-0"
         >
           <BroadcastBanner />
-          <div className="flex-1 min-w-0">
-            {children || <Outlet />}
+          <div className="flex-1 min-w-0 flex flex-col">
+            {isRouteSwitching ? (
+              <RouteLoadingFallback targetPath={location.pathname} />
+            ) : (
+              <Suspense fallback={<RouteLoadingFallback targetPath={location.pathname} />}>
+                {children || <Outlet />}
+              </Suspense>
+            )}
           </div>
         </main>
 
-        {/* REFINED MOBILE BOTTOM NAVIGATION (5 Primary Touch Targets - Locked cleanly above iOS Home Indicator) */}
+        {/* REFINED MOBILE BOTTOM NAVIGATION (5 Primary Touch Targets - Compact iPhone safe-area fit) */}
         <nav 
           aria-label="Navegação inferior móvel"
           className="md:hidden shrink-0 relative w-full border-t border-border/80 bg-background/95 backdrop-blur-xl z-40 shadow-[0_-4px_16px_rgba(0,0,0,0.08)] select-none touch-manipulation"
           style={{
-            paddingTop: '6px',
-            paddingBottom: 'max(8px, env(safe-area-inset-bottom, 0px))',
-            paddingLeft: 'max(8px, env(safe-area-inset-left, 0px))',
-            paddingRight: 'max(8px, env(safe-area-inset-right, 0px))',
+            paddingTop: '4px',
+            paddingBottom: 'max(4px, calc(env(safe-area-inset-bottom, 0px) * 0.45))',
+            paddingLeft: 'max(6px, env(safe-area-inset-left, 0px))',
+            paddingRight: 'max(6px, env(safe-area-inset-right, 0px))',
           }}
         >
-          <div className="flex items-center justify-around max-w-md mx-auto">
+          <div className="flex items-center justify-between gap-0.5 max-w-md mx-auto">
             {/* Slot 1 */}
             {(() => {
               const conf = getSlotConfig('slot1');
@@ -421,7 +448,7 @@ export function MainLayout({ children }: { children?: React.ReactNode }) {
                     setIsMobileMenuOpen(false);
                     handleSlotTripleClick('slot1', e);
                   }}
-                  className={`flex-1 flex flex-col items-center justify-center py-0.5 rounded-xl transition-all active:scale-95 min-h-[40px] touch-manipulation ${
+                  className={`flex-1 flex flex-col items-center justify-center gap-0.5 py-0.5 rounded-xl transition-all active:scale-95 min-h-[42px] touch-manipulation ${
                     isActive ? 'text-primary font-bold' : 'text-muted-foreground hover:text-foreground'
                   }`}
                   title={`${conf.label} (Clique 3x para escolher o botão padrão deste slot)`}
@@ -429,7 +456,7 @@ export function MainLayout({ children }: { children?: React.ReactNode }) {
                   <div className={`transition-transform ${isActive ? 'scale-110' : ''}`}>
                     {renderSlotIcon(conf.iconName, "w-4.5 h-4.5")}
                   </div>
-                  <span className="text-[10px] font-semibold mt-0.5 leading-none">{conf.shortLabel}</span>
+                  <span className="text-[10px] font-semibold leading-none">{conf.shortLabel}</span>
                 </Link>
               );
             })()}
@@ -445,7 +472,7 @@ export function MainLayout({ children }: { children?: React.ReactNode }) {
                     setIsMobileMenuOpen(false);
                     handleSlotTripleClick('slot2', e);
                   }}
-                  className={`flex-1 flex flex-col items-center justify-center py-0.5 rounded-xl transition-all active:scale-95 min-h-[40px] touch-manipulation ${
+                  className={`flex-1 flex flex-col items-center justify-center gap-0.5 py-0.5 rounded-xl transition-all active:scale-95 min-h-[42px] touch-manipulation ${
                     isActive ? 'text-primary font-bold' : 'text-muted-foreground hover:text-foreground'
                   }`}
                   title={`${conf.label} (Clique 3x para escolher o botão padrão deste slot)`}
@@ -453,17 +480,17 @@ export function MainLayout({ children }: { children?: React.ReactNode }) {
                   <div className={`transition-transform ${isActive ? 'scale-110' : ''}`}>
                     {renderSlotIcon(conf.iconName, "w-4.5 h-4.5")}
                   </div>
-                  <span className="text-[10px] font-semibold mt-0.5 leading-none">{conf.shortLabel}</span>
+                  <span className="text-[10px] font-semibold leading-none">{conf.shortLabel}</span>
                 </Link>
               );
             })()}
 
             {/* Slot 3 (Central CTA: Lançar) */}
-            <div className="flex-1 flex flex-col items-center justify-center -mt-1">
+            <div className="flex-1 flex flex-col items-center justify-center -mt-0.5 min-h-[42px]">
               <Link
                 to="/add"
                 onClick={() => setIsMobileMenuOpen(false)}
-                className="h-9.5 w-9.5 rounded-full bg-gradient-to-tr from-primary via-indigo-600 to-indigo-700 text-primary-foreground flex items-center justify-center shadow-md shadow-primary/30 active:scale-90 transition-transform ring-2 ring-background touch-manipulation"
+                className="h-9 w-9 rounded-full bg-gradient-to-tr from-primary via-indigo-600 to-indigo-700 text-primary-foreground flex items-center justify-center shadow-md shadow-primary/30 active:scale-90 transition-transform ring-2 ring-background touch-manipulation"
                 title="Novo Lançamento"
               >
                 <Plus className="w-4.5 h-4.5 stroke-[2.5]" />
@@ -484,7 +511,7 @@ export function MainLayout({ children }: { children?: React.ReactNode }) {
                     setIsMobileMenuOpen(false);
                     handleSlotTripleClick('slot4', e);
                   }}
-                  className={`flex-1 flex flex-col items-center justify-center py-0.5 rounded-xl transition-all active:scale-95 min-h-[40px] touch-manipulation ${
+                  className={`flex-1 flex flex-col items-center justify-center gap-0.5 py-0.5 rounded-xl transition-all active:scale-95 min-h-[42px] touch-manipulation ${
                     isActive ? 'text-primary font-bold' : 'text-muted-foreground hover:text-foreground'
                   }`}
                   title={`${conf.label} (Clique 3x para escolher o botão padrão deste slot)`}
@@ -492,7 +519,7 @@ export function MainLayout({ children }: { children?: React.ReactNode }) {
                   <div className={`transition-transform ${isActive ? 'scale-110' : ''}`}>
                     {renderSlotIcon(conf.iconName, "w-4.5 h-4.5")}
                   </div>
-                  <span className="text-[10px] font-semibold mt-0.5 leading-none">{conf.shortLabel}</span>
+                  <span className="text-[10px] font-semibold leading-none">{conf.shortLabel}</span>
                 </Link>
               );
             })()}
@@ -501,7 +528,7 @@ export function MainLayout({ children }: { children?: React.ReactNode }) {
             <button
               type="button"
               onClick={() => setIsMobileMenuOpen(prev => !prev)}
-              className={`flex-1 flex flex-col items-center justify-center py-0.5 rounded-xl transition-all active:scale-95 min-h-[40px] cursor-pointer relative touch-manipulation ${
+              className={`flex-1 flex flex-col items-center justify-center gap-0.5 py-0.5 rounded-xl transition-all active:scale-95 min-h-[42px] cursor-pointer relative touch-manipulation ${
                 isMoreMenuActive 
                   ? 'text-primary font-bold' 
                   : 'text-muted-foreground hover:text-foreground'
@@ -513,7 +540,7 @@ export function MainLayout({ children }: { children?: React.ReactNode }) {
                   <span className="absolute -top-0.5 -right-1 h-2 w-2 rounded-full bg-primary ring-2 ring-background animate-pulse" />
                 )}
               </div>
-              <span className="text-[10px] font-semibold mt-0.5 leading-none">Mais</span>
+              <span className="text-[10px] font-semibold leading-none">Mais</span>
             </button>
           </div>
         </nav>

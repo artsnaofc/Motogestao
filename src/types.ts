@@ -1,5 +1,21 @@
 export type TransactionType = 'income' | 'expense';
 
+export type GlobalPeriod =
+  | 'today'
+  | 'yesterday'
+  | 'week'
+  | 'month'
+  | 'last_month'
+  | 'year'
+  | 'all'
+  | 'custom'
+  | string;
+
+export interface CustomDateRange {
+  start: string;
+  end: string;
+}
+
 export type PaymentStatus = 'paid' | 'pending';
 
 export type RecurrenceFrequency =
@@ -319,13 +335,20 @@ export interface ValuationTarget {
   notes?: string;
   bazin_dpa?: number;
   bazin_target_yield?: number;
+  bazin_ceiling?: number;
   graham_lpa?: number;
   graham_vpa?: number;
+  graham_ceiling?: number;
   gordon_d1?: number;
   gordon_k?: number;
   gordon_g?: number;
+  gordon_required_return?: number;
+  gordon_growth_rate?: number;
+  gordon_ceiling?: number;
   pl_target?: number;
   pvp_target?: number;
+  pvp_ceiling?: number;
+  current_price?: number;
   updated_at?: string;
 }
 

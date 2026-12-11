@@ -153,7 +153,7 @@ export default function Admin() {
   }
 
   return (
-    <div className="flex flex-col min-h-full md:min-h-screen bg-background pb-20 sm:pb-8">
+    <div className="flex flex-col min-h-full md:min-h-screen bg-background pb-8 sm:pb-8">
       {/* Admin Header */}
       <header className="sticky top-0 z-30 bg-background/80 backdrop-blur-md border-b border-border/40 px-6 py-4 flex items-center justify-between">
         <div className="flex items-center gap-3">
