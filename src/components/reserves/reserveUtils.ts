@@ -78,6 +78,7 @@ import {
   subYears, 
   startOfWeek, 
   endOfWeek,
+  subWeeks,
   addDays,
   addMonths,
   differenceInCalendarDays,
@@ -88,6 +89,7 @@ import {
   normalizeTimeStr,
   compareByDateTimeDesc
 } from '../../lib/timeUtils';
+import { resolveReserveWeeklyGoalSnapshotForWeek } from '../../lib/goalHistoryStorage';
 
 export const iconOptions: Record<string, any> = {
   PiggyBank,
@@ -1810,6 +1812,158 @@ export const findMatchingReserveForExpense = (
   return bestScore > 0 ? best : null;
 };
 
+export interface ReserveAporteItemDetail {
+  id: string;
+  date: string;
+  amount: number;
+  description: string;
+  category: string;
+  sourceKind: 'suggestion' | 'manual';
+}
+
+export interface ReserveAporteBreakdown {
+  initialBalance: number;
+  suggestionAportesTotal: number;
+  suggestionAportesCount: number;
+  manualAportesTotal: number;
+  manualAportesCount: number;
+  totalAportes: number;
+  yieldTotal: number;
+  yieldCount: number;
+  withdrawalsTotal: number;
+  withdrawalsCount: number;
+  pendingAportesTotal: number;
+  suggestionPctOfGoal: number;
+  manualPctOfGoal: number;
+  suggestionSharePct: number;
+  manualSharePct: number;
+  recentSuggestionItems: ReserveAporteItemDetail[];
+  recentManualItems: ReserveAporteItemDetail[];
+}
+
+/**
+ * Calcula o detalhamento completo de aportes de uma reserva,
+ * separando valores aportados via Sugestão/Regra dos aportes Manuais (avulsos),
+ * além de saldo inicial, rendimentos e resgates.
+ */
+export const calculateReserveAporteBreakdown = (
+  res: Reserve,
+  reserveTransactions: ReserveTransaction[]
+): ReserveAporteBreakdown => {
+  const initialBalance = Math.max(0, Math.round((Number(res.saldo_inicial) || 0) * 100) / 100);
+  const goal = Math.max(0, Math.round((Number(res.meta_objetivo) || 0) * 100) / 100);
+
+  let suggestionAportesTotal = 0;
+  let suggestionAportesCount = 0;
+  let manualAportesTotal = 0;
+  let manualAportesCount = 0;
+  let yieldTotal = 0;
+  let yieldCount = 0;
+  let withdrawalsTotal = 0;
+  let withdrawalsCount = 0;
+  let pendingAportesTotal = 0;
+
+  const suggestionItems: ReserveAporteItemDetail[] = [];
+  const manualItems: ReserveAporteItemDetail[] = [];
+
+  const rts = (reserveTransactions || []).filter(rt => rt.reserve_id === res.id);
+  const sortedRts = [...rts].sort((a, b) => {
+    const dA = toDateInputString(a.date) || '';
+    const dB = toDateInputString(b.date) || '';
+    const tA = getEffectiveItemTime(a);
+    const tB = getEffectiveItemTime(b);
+    return compareByDateTimeDesc(
+      { id: a.id, date: dA, time: tA, created_at: a.created_at },
+      { id: b.id, date: dB, time: tB, created_at: b.created_at }
+    );
+  });
+
+  sortedRts.forEach(rt => {
+    const amt = Math.round((Number(rt.amount) || 0) * 100) / 100;
+    if (amt <= 0) return;
+    const isPending = rt.payment_status === 'pending' || (rt as any).status === 'pending';
+
+    if (rt.type === 'rendimento' || rt.category === 'Rendimento') {
+      if (!isPending) {
+        yieldTotal += amt;
+        yieldCount += 1;
+      }
+      return;
+    }
+
+    if (rt.type === 'utilizacao') {
+      if (!isPending) {
+        withdrawalsTotal += amt;
+        withdrawalsCount += 1;
+      }
+      return;
+    }
+
+    if (rt.type === 'aporte') {
+      if (isPending) {
+        pendingAportesTotal += amt;
+        return;
+      }
+      const dateStr = toDateInputString(rt.date) || '';
+      if (isManualAporte(rt)) {
+        manualAportesTotal += amt;
+        manualAportesCount += 1;
+        manualItems.push({
+          id: rt.id,
+          date: dateStr,
+          amount: amt,
+          description: rt.description || 'Aporte Manual',
+          category: rt.category || 'Aporte Manual',
+          sourceKind: 'manual',
+        });
+      } else {
+        suggestionAportesTotal += amt;
+        suggestionAportesCount += 1;
+        suggestionItems.push({
+          id: rt.id,
+          date: dateStr,
+          amount: amt,
+          description: rt.description || 'Aporte pela Sugestão',
+          category: rt.category || 'Aporte Sugerido',
+          sourceKind: 'suggestion',
+        });
+      }
+    }
+  });
+
+  suggestionAportesTotal = Math.round(suggestionAportesTotal * 100) / 100;
+  manualAportesTotal = Math.round(manualAportesTotal * 100) / 100;
+  const totalAportes = Math.round((suggestionAportesTotal + manualAportesTotal) * 100) / 100;
+  yieldTotal = Math.round(yieldTotal * 100) / 100;
+  withdrawalsTotal = Math.round(withdrawalsTotal * 100) / 100;
+  pendingAportesTotal = Math.round(pendingAportesTotal * 100) / 100;
+
+  const suggestionPctOfGoal = goal > 0 ? Math.min(100, Math.round((suggestionAportesTotal / goal) * 1000) / 10) : 0;
+  const manualPctOfGoal = goal > 0 ? Math.min(100, Math.round((manualAportesTotal / goal) * 1000) / 10) : 0;
+  const suggestionSharePct = totalAportes > 0 ? Math.round((suggestionAportesTotal / totalAportes) * 1000) / 10 : 0;
+  const manualSharePct = totalAportes > 0 ? Math.round((manualAportesTotal / totalAportes) * 1000) / 10 : 0;
+
+  return {
+    initialBalance,
+    suggestionAportesTotal,
+    suggestionAportesCount,
+    manualAportesTotal,
+    manualAportesCount,
+    totalAportes,
+    yieldTotal,
+    yieldCount,
+    withdrawalsTotal,
+    withdrawalsCount,
+    pendingAportesTotal,
+    suggestionPctOfGoal,
+    manualPctOfGoal,
+    suggestionSharePct,
+    manualSharePct,
+    recentSuggestionItems: suggestionItems.slice(0, 8),
+    recentManualItems: manualItems.slice(0, 8),
+  };
+};
+
 export interface ReserveWeeklyProgress {
   mode: 'dynamic' | 'rule_week' | 'fixed' | 'off';
   includeManual: boolean;
@@ -1822,7 +1976,9 @@ export interface ReserveWeeklyProgress {
   weeklyRulePace: number;
   weeklyDeadlineRequired: number | null;
   weeklyRuleAportes: number;
+  weeklyRuleAportesCount: number;
   weeklyManualAportes: number;
+  weeklyManualAportesCount: number;
   weeklyTotalAportes: number;
   weeklyCountedAportes: number;
   weeklyRemaining: number;
@@ -1834,6 +1990,112 @@ export interface ReserveWeeklyProgress {
   isCappedByTotalGoal: boolean;
 }
 
+export interface ReserveWeeklyHistoryEntry extends ReserveWeeklyProgress {
+  relativeLabel: string;
+  surplus: number;
+  hasActivity: boolean;
+  existedInWeek: boolean;
+}
+
+/**
+ * Calcula a sugestão bruta da regra para um intervalo de datas específico [startStr, endStr]
+ * usando a regra vigente no fim da semana (sem ser zerada por resgates posteriores).
+ */
+const calculateRuleSuggestionInDateWindow = (
+  res: Reserve,
+  transactions: Transaction[],
+  reserveTransactions: ReserveTransaction[],
+  startStr: string,
+  endStr: string,
+  options?: { ignoreBoost?: boolean; operationalCategories?: string[] }
+): number => {
+  const activeRule = getActiveRuleForDate(res, endStr);
+  if (!activeRule.regra_ativa || !activeRule.regra_tipo) return 0;
+
+  let ruleValue = Number(activeRule.regra_valor) || 0;
+  if (
+    activeRule.source === 'current' &&
+    !options?.ignoreBoost &&
+    isReserveBoostActive(res)
+  ) {
+    ruleValue = getEffectiveRuleValue(res, false);
+  }
+  if (ruleValue <= 0) return 0;
+
+  const wStart = startOfDay(parseLocalDate(startStr));
+  const wEnd = endOfDay(parseLocalDate(endStr));
+  const linkedRtIds = buildLinkedReserveTxIdSet(reserveTransactions);
+  const ruleCats = activeRule.regra_categorias || [];
+  const ruleType = activeRule.regra_tipo as string;
+  const liquidoMode = activeRule.regra_base === 'liquido' ? 'geral' : 'operacional';
+
+  const windowTxs = (transactions || []).filter(t => {
+    if (!t || t.ignore_in_charts) return false;
+    if (t.payment_status === 'pending' || (t as any).status === 'pending') return false;
+    const txDay = getEffectiveTxDateStr(t);
+    const d = parseLocalDate(txDay);
+    return isWithinInterval(d, { start: wStart, end: wEnd });
+  });
+
+  if (ruleType === 'km') {
+    let totalKm = 0;
+    windowTxs.forEach(t => {
+      if (isReserveOrNonOperatingTx(t, linkedRtIds)) return;
+      const matchesCat = ruleCats.length === 0 || ruleCats.includes(t.category);
+      if (t.type === 'income' && matchesCat) {
+        const dist = (Number(t.end_km) || 0) - (Number(t.start_km) || 0);
+        if (dist > 0) totalKm += dist;
+      }
+    });
+    return Math.round(totalKm * ruleValue * 100) / 100;
+  }
+
+  if (ruleType === 'bruto') {
+    let grossSum = 0;
+    windowTxs.forEach(t => {
+      if (isReserveOrNonOperatingTx(t, linkedRtIds)) return;
+      const matchesCat = ruleCats.length === 0 || ruleCats.includes(t.category);
+      if (t.type === 'income' && matchesCat) {
+        grossSum += Number(t.amount || 0);
+      }
+    });
+    return Math.round(grossSum * (ruleValue / 100) * 100) / 100;
+  }
+
+  if (ruleType === 'liquido') {
+    let totalIncome = 0;
+    let totalExpense = 0;
+    windowTxs.forEach(t => {
+      if (isReserveOrNonOperatingTx(t, linkedRtIds)) return;
+      const matchesCat = ruleCats.length === 0 || ruleCats.includes(t.category);
+      if (t.type === 'income' && matchesCat) {
+        totalIncome += Number(t.amount || 0);
+      } else if (t.type === 'expense') {
+        const countExp =
+          liquidoMode === 'geral'
+            ? true
+            : isOperationalCategory(t.category, options?.operationalCategories);
+        if (countExp) totalExpense += Number(t.amount || 0);
+      }
+    });
+    return Math.round(Math.max(0, totalIncome - totalExpense) * (ruleValue / 100) * 100) / 100;
+  }
+
+  if (ruleType === 'fixo' || ruleType === 'fixo_diario') {
+    const eligibleDates = new Set<string>();
+    windowTxs.forEach(t => {
+      if (isReserveOrNonOperatingTx(t, linkedRtIds)) return;
+      const matchesCat = ruleCats.length === 0 || ruleCats.includes(t.category);
+      if (t.type === 'income' && matchesCat) {
+        eligibleDates.add(getEffectiveTxDateStr(t));
+      }
+    });
+    return Math.round(eligibleDates.size * ruleValue * 100) / 100;
+  }
+
+  return 0;
+};
+
 /**
  * Calcula o progresso semanal (Segunda a Domingo) de aportes da reserva,
  * suportando metas configuráveis (valor fixo semanal) e dinâmicas
@@ -1843,17 +2105,25 @@ export const calculateReserveWeeklyProgress = (
   res: Reserve,
   transactions: Transaction[],
   reserveTransactions: ReserveTransaction[],
-  options?: { ignoreBoost?: boolean; operationalCategories?: string[] }
+  options?: { ignoreBoost?: boolean; operationalCategories?: string[]; referenceDate?: Date; userId?: string | null }
 ): ReserveWeeklyProgress => {
-  const now = new Date();
+  const now = options?.referenceDate ? new Date(options.referenceDate) : new Date();
+  const realNow = new Date();
+  const currentWeekStartStr = format(startOfWeek(realNow, { weekStartsOn: 1 }), 'yyyy-MM-dd');
+
   const weekStart = startOfWeek(now, { weekStartsOn: 1 });
   const weekEnd = endOfWeek(now, { weekStartsOn: 1 });
   const weekStartStr = format(weekStart, 'yyyy-MM-dd');
   const weekEndStr = format(weekEnd, 'yyyy-MM-dd');
   const weekRangeLabel = `${format(weekStart, 'dd/MM')} – ${format(weekEnd, 'dd/MM')}`;
+  const isHistoricalWeek = weekStartStr < currentWeekStartStr;
 
-  const mode = (res.weekly_goal_mode || 'dynamic') as 'dynamic' | 'rule_week' | 'fixed' | 'off';
-  const includeManual = res.weekly_goal_include_manual !== false;
+  const snap = isHistoricalWeek
+    ? resolveReserveWeeklyGoalSnapshotForWeek(options?.userId ?? res.user_id, res.id, weekStartStr)
+    : null;
+
+  const mode = (snap?.mode || res.weekly_goal_mode || 'dynamic') as 'dynamic' | 'rule_week' | 'fixed' | 'off';
+  const includeManual = snap ? snap.includeManual : res.weekly_goal_include_manual !== false;
   const isInactive = res.status === 'inactive';
   const isPaused = isInactive || Boolean(res.is_paused);
 
@@ -1861,13 +2131,13 @@ export const calculateReserveWeeklyProgress = (
   const roundedGoal = Math.round((res.meta_objetivo || 0) * 100) / 100;
   const hasTotalGoal = roundedGoal > 0;
   const remainingTotalGoal = hasTotalGoal ? Math.max(0, Math.round((roundedGoal - roundedBalance) * 100) / 100) : 0;
-  const isTotalGoalReached = hasTotalGoal && remainingTotalGoal <= 0;
+  const isTotalGoalReached = !isHistoricalWeek && hasTotalGoal && remainingTotalGoal <= 0;
 
-  // 1. Aportes realizados dentro da semana atual (Segunda a Domingo)
-  // Nota: aportes desta semana contam integralmente no placar semanal do usuário,
-  // mesmo que tenha havido um resgate ou alteração de meta na semana.
+  // 1. Aportes realizados dentro da semana alvo (Segunda a Domingo)
   let weeklyRuleAportes = 0;
+  let weeklyRuleAportesCount = 0;
   let weeklyManualAportes = 0;
+  let weeklyManualAportesCount = 0;
 
   (reserveTransactions || []).forEach(rt => {
     if (rt.reserve_id !== res.id || rt.type !== 'aporte') return;
@@ -1879,8 +2149,10 @@ export const calculateReserveWeeklyProgress = (
     if (amt <= 0) return;
     if (isManualAporte(rt)) {
       weeklyManualAportes += amt;
+      weeklyManualAportesCount += 1;
     } else {
       weeklyRuleAportes += amt;
+      weeklyRuleAportesCount += 1;
     }
   });
 
@@ -1889,17 +2161,28 @@ export const calculateReserveWeeklyProgress = (
   const weeklyTotalAportes = Math.round((weeklyRuleAportes + weeklyManualAportes) * 100) / 100;
   const weeklyCountedAportes = includeManual ? weeklyTotalAportes : weeklyRuleAportes;
 
-  // 2. Sugestão calculada pela regra na semana atual (Seg-Dom)
-  const weeklyRuleSuggested = !isPaused && !isTotalGoalReached && res.regra_ativa && res.regra_tipo
-    ? calculateSuggestion(res, transactions, reserveTransactions, 'week', { start: '', end: '' }, options)
-    : 0;
+  // 2. Sugestão calculada pela regra na semana (Seg-Dom)
+  const weeklyRuleSuggested = isHistoricalWeek
+    ? calculateRuleSuggestionInDateWindow(res, transactions, reserveTransactions, weekStartStr, weekEndStr, options)
+    : !isPaused && !isTotalGoalReached && res.regra_ativa && res.regra_tipo
+      ? calculateSuggestion(res, transactions, reserveTransactions, 'week', { start: '', end: '' }, options)
+      : 0;
 
-  // 3. Ritmo semanal da regra nos últimos 30 dias (funciona mesmo sem meta total)
+  // 3. Ritmo semanal da regra nos últimos 30 dias até a data de referência
   let weeklyRulePace = 0;
-  const effectiveRuleVal = getEffectiveRuleValue(res, options?.ignoreBoost);
-  if (!isPaused && !isTotalGoalReached && res.regra_ativa && res.regra_tipo && effectiveRuleVal > 0) {
-    const windowStart = startOfDay(subDays(now, 29));
-    const windowEnd = endOfDay(now);
+  const activeRuleAtWeek = isHistoricalWeek ? getActiveRuleForDate(res, weekEndStr) : null;
+  const effectiveRuleVal = isHistoricalWeek
+    ? Number(activeRuleAtWeek?.regra_valor || 0)
+    : getEffectiveRuleValue(res, options?.ignoreBoost);
+  const ruleActiveAtWeek = isHistoricalWeek
+    ? Boolean(activeRuleAtWeek?.regra_ativa && activeRuleAtWeek?.regra_tipo)
+    : Boolean(!isPaused && !isTotalGoalReached && res.regra_ativa && res.regra_tipo);
+  const ruleTypeAtWeek = isHistoricalWeek ? (activeRuleAtWeek?.regra_tipo as string) : (res.regra_tipo as string);
+  const ruleCatsAtWeek = isHistoricalWeek ? (activeRuleAtWeek?.regra_categorias || []) : (res.regra_categorias || []);
+
+  if (ruleActiveAtWeek && ruleTypeAtWeek && effectiveRuleVal > 0) {
+    const windowStart = startOfDay(subDays(weekEnd, 29));
+    const windowEnd = endOfDay(weekEnd);
     const linkedRtIds = buildLinkedReserveTxIdSet(reserveTransactions);
     const recentTxs = (transactions || []).filter(t => {
       if (!t || t.ignore_in_charts) return false;
@@ -1908,37 +2191,35 @@ export const calculateReserveWeeklyProgress = (
       return isWithinInterval(d, { start: windowStart, end: windowEnd });
     });
 
-    const ruleCats = res.regra_categorias || [];
-    const ruleType = res.regra_tipo as string;
     let total30d = 0;
 
-    if (ruleType === 'km') {
+    if (ruleTypeAtWeek === 'km') {
       let km30 = 0;
       recentTxs.forEach(t => {
         if (isReserveOrNonOperatingTx(t, linkedRtIds)) return;
-        const matchesCat = ruleCats.length === 0 || ruleCats.includes(t.category);
+        const matchesCat = ruleCatsAtWeek.length === 0 || ruleCatsAtWeek.includes(t.category);
         if (t.type === 'income' && matchesCat) {
           const dist = (Number(t.end_km) || 0) - (Number(t.start_km) || 0);
           if (dist > 0) km30 += dist;
         }
       });
       total30d = km30 * effectiveRuleVal;
-    } else if (ruleType === 'bruto') {
+    } else if (ruleTypeAtWeek === 'bruto') {
       let gross30 = 0;
       recentTxs.forEach(t => {
         if (isReserveOrNonOperatingTx(t, linkedRtIds)) return;
-        const matchesCat = ruleCats.length === 0 || ruleCats.includes(t.category);
+        const matchesCat = ruleCatsAtWeek.length === 0 || ruleCatsAtWeek.includes(t.category);
         if (t.type === 'income' && matchesCat) {
           gross30 += Number(t.amount || 0);
         }
       });
       total30d = gross30 * (effectiveRuleVal / 100);
-    } else if (ruleType === 'liquido') {
+    } else if (ruleTypeAtWeek === 'liquido') {
       let inc30 = 0;
       let exp30 = 0;
       recentTxs.forEach(t => {
         if (isReserveOrNonOperatingTx(t, linkedRtIds)) return;
-        const matchesCat = ruleCats.length === 0 || ruleCats.includes(t.category);
+        const matchesCat = ruleCatsAtWeek.length === 0 || ruleCatsAtWeek.includes(t.category);
         if (t.type === 'income' && matchesCat) {
           inc30 += Number(t.amount || 0);
         } else if (
@@ -1952,11 +2233,11 @@ export const calculateReserveWeeklyProgress = (
         }
       });
       total30d = Math.max(0, inc30 - exp30) * (effectiveRuleVal / 100);
-    } else if (ruleType === 'fixo' || ruleType === 'fixo_diario') {
+    } else if (ruleTypeAtWeek === 'fixo' || ruleTypeAtWeek === 'fixo_diario') {
       const workedDays = new Set<string>();
       recentTxs.forEach(t => {
         if (isReserveOrNonOperatingTx(t, linkedRtIds)) return;
-        const matchesCat = ruleCats.length === 0 || ruleCats.includes(t.category);
+        const matchesCat = ruleCatsAtWeek.length === 0 || ruleCatsAtWeek.includes(t.category);
         if (t.type === 'income' && matchesCat) {
           workedDays.add(getEffectiveTxDateStr(t));
         }
@@ -1973,10 +2254,10 @@ export const calculateReserveWeeklyProgress = (
   const cleanTargetDate = toDateInputString(res.target_date);
   let weeklyDeadlineRequired: number | null = null;
   if (hasTotalGoal && !isTotalGoalReached && cleanTargetDate && /^\d{4}-\d{2}-\d{2}$/.test(cleanTargetDate)) {
-    const daysUntil = differenceInCalendarDays(startOfDay(parseLocalDate(cleanTargetDate)), startOfDay(now));
+    const daysUntil = differenceInCalendarDays(startOfDay(parseLocalDate(cleanTargetDate)), startOfDay(weekStart));
     if (daysUntil > 0) {
       weeklyDeadlineRequired = Math.round(((remainingTotalGoal / daysUntil) * Math.min(7, daysUntil)) * 100) / 100;
-    } else {
+    } else if (!isHistoricalWeek) {
       weeklyDeadlineRequired = remainingTotalGoal;
     }
   }
@@ -1988,20 +2269,29 @@ export const calculateReserveWeeklyProgress = (
   if (isInactive || mode === 'off') {
     rawWeeklyTarget = 0;
     sourceLabel = 'Desativada';
+  } else if (snap && snap.resolvedTarget > 0 && mode === 'fixed') {
+    rawWeeklyTarget = snap.resolvedTarget;
+    sourceLabel = 'Configurada';
   } else if (mode === 'fixed') {
-    rawWeeklyTarget = Math.max(0, Math.round(Number(res.weekly_goal_amount || 0) * 100) / 100);
+    const amt = snap?.amount ?? res.weekly_goal_amount ?? 0;
+    rawWeeklyTarget = Math.max(0, Math.round(Number(amt) * 100) / 100);
     sourceLabel = 'Configurada';
   } else if (mode === 'rule_week') {
-    rawWeeklyTarget = weeklyRuleSuggested;
+    rawWeeklyTarget = snap?.resolvedTarget && snap.resolvedTarget > 0 && isHistoricalWeek ? snap.resolvedTarget : weeklyRuleSuggested;
     sourceLabel = 'Sugestão da Semana';
   } else {
     // Modo Dinâmico Automático
-    if (weeklyDeadlineRequired !== null && weeklyDeadlineRequired > 0) {
+    if (snap && snap.resolvedTarget > 0 && isHistoricalWeek) {
+      rawWeeklyTarget = snap.resolvedTarget;
+      sourceLabel = 'Dinâmica · Hist.';
+    } else if (!isHistoricalWeek && weeklyDeadlineRequired !== null && weeklyDeadlineRequired > 0) {
       rawWeeklyTarget = weeklyDeadlineRequired;
       sourceLabel = 'Dinâmica · Prazo';
-    } else if (!isPaused && !isTotalGoalReached && res.regra_ativa && res.regra_tipo) {
+    } else if (ruleActiveAtWeek && ruleTypeAtWeek) {
       if (weeklyRulePace > 0 || weeklyRuleSuggested > 0) {
-        rawWeeklyTarget = Math.max(weeklyRuleSuggested, weeklyRulePace);
+        rawWeeklyTarget = isHistoricalWeek
+          ? (weeklyRuleSuggested > 0 ? weeklyRuleSuggested : weeklyRulePace)
+          : Math.max(weeklyRuleSuggested, weeklyRulePace);
         sourceLabel =
           weeklyRuleSuggested >= weeklyRulePace && weeklyRuleSuggested > 0
             ? 'Dinâmica · Regra'
@@ -2010,10 +2300,10 @@ export const calculateReserveWeeklyProgress = (
     }
   }
 
-  // 6. Respeitar o teto da meta total (se configurada)
+  // 6. Respeitar o teto da meta total (somente na semana atual)
   let weeklyTarget = rawWeeklyTarget;
   let isCappedByTotalGoal = false;
-  if (hasTotalGoal && rawWeeklyTarget > 0) {
+  if (!isHistoricalWeek && hasTotalGoal && rawWeeklyTarget > 0) {
     const cap = Math.round((remainingTotalGoal + weeklyCountedAportes) * 100) / 100;
     if (weeklyTarget > cap) {
       weeklyTarget = Math.max(0, cap);
@@ -2021,7 +2311,7 @@ export const calculateReserveWeeklyProgress = (
     }
   }
 
-  if (isPaused && mode !== 'fixed') {
+  if (!isHistoricalWeek && isPaused && mode !== 'fixed') {
     weeklyTarget = 0;
   }
 
@@ -2048,7 +2338,9 @@ export const calculateReserveWeeklyProgress = (
     weeklyRulePace,
     weeklyDeadlineRequired,
     weeklyRuleAportes,
+    weeklyRuleAportesCount,
     weeklyManualAportes,
+    weeklyManualAportesCount,
     weeklyTotalAportes,
     weeklyCountedAportes,
     weeklyRemaining,
@@ -2060,5 +2352,47 @@ export const calculateReserveWeeklyProgress = (
     isCappedByTotalGoal,
   };
 };
+
+/**
+ * Calcula o histórico das últimas N semanas anteriores para uma reserva,
+ * incluindo valor da meta semanal, aportes pela sugestão e aportes manuais separados.
+ */
+export const calculateReserveWeeklyHistory = (
+  res: Reserve,
+  transactions: Transaction[],
+  reserveTransactions: ReserveTransaction[],
+  options?: { weeksCount?: number; operationalCategories?: string[]; userId?: string | null }
+): ReserveWeeklyHistoryEntry[] => {
+  const weeksCount = options?.weeksCount ?? 8;
+  const realNow = new Date();
+  const creationDay = res.created_at ? (toDateInputString(res.created_at) || res.created_at.split('T')[0]) : null;
+  const entries: ReserveWeeklyHistoryEntry[] = [];
+
+  for (let i = 1; i <= weeksCount; i++) {
+    const refDate = subWeeks(realNow, i);
+    const prog = calculateReserveWeeklyProgress(res, transactions, reserveTransactions, {
+      operationalCategories: options?.operationalCategories,
+      referenceDate: refDate,
+      userId: options?.userId,
+    });
+
+    const hasActivity = prog.weeklyTotalAportes > 0;
+    const existedInWeek = !creationDay || prog.weekEndStr >= creationDay || hasActivity;
+    const surplus = prog.hasTarget
+      ? Math.max(0, Math.round((prog.weeklyCountedAportes - prog.weeklyTarget) * 100) / 100)
+      : 0;
+
+    entries.push({
+      ...prog,
+      relativeLabel: i === 1 ? 'Semana passada' : `Há ${i} semanas`,
+      surplus,
+      hasActivity,
+      existedInWeek,
+    });
+  }
+
+  return entries;
+};
+
 
 

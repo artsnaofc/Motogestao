@@ -43,6 +43,7 @@ import {
   getPeriodLabelForPeriod,
 } from '../components/dashboard/dashboardUtils';
 import { isTransferToCashReserveTx } from '../components/reserves/reserveUtils';
+import { resolveDashboardWeeklyGoalForWeek } from '../lib/goalHistoryStorage';
 
 export interface UseDashboardMetricsParams {
   transactions: Transaction[];
@@ -1218,18 +1219,99 @@ export function useDashboardMetrics({
     const goal = settings?.weekly_goal || 0;
     const netGoal = settings?.weekly_net_goal || 0;
 
+    const lastWeekStartStr = format(startOfLastW, 'yyyy-MM-dd');
+    const resolvedLast = resolveDashboardWeeklyGoalForWeek(settings?.user_id, lastWeekStartStr, goal, netGoal);
+    const lastGoal = resolvedLast.grossGoal;
+    const lastNetGoal = resolvedLast.netGoal;
+
     const weeklyNet = weeklyTotals.net + weeklyTotals.reserveAporte + (weeklyTotals.rendimentosReserva || 0);
     const lastWeeklyNet = lastWeeklyTotals.net + lastWeeklyTotals.reserveAporte + (lastWeeklyTotals.rendimentosReserva || 0);
     const weeklyIncomeTotal = weeklyTotals.income + (weeklyTotals.rendimentosReserva || 0);
     const lastWeeklyIncomeTotal = lastWeeklyTotals.income + (lastWeeklyTotals.rendimentosReserva || 0);
 
     const progress = goal > 0 ? (weeklyIncomeTotal / goal) * 100 : 0;
-    const lastProgress = goal > 0 ? (lastWeeklyIncomeTotal / goal) * 100 : 0;
+    const lastProgress = lastGoal > 0 ? (lastWeeklyIncomeTotal / lastGoal) * 100 : 0;
     const netProgress = netGoal > 0 ? (weeklyNet / netGoal) * 100 : 0;
-    const lastNetProgress = netGoal > 0 ? (lastWeeklyNet / netGoal) * 100 : 0;
+    const lastNetProgress = lastNetGoal > 0 ? (lastWeeklyNet / lastNetGoal) * 100 : 0;
 
     const remainingGross = Math.max(0, goal - weeklyIncomeTotal);
     const remainingNet = Math.max(0, netGoal - weeklyNet);
+
+    // Build history for the last 8 previous weeks
+    const history: Array<{
+      weekStartStr: string;
+      weekEndStr: string;
+      rangeLabel: string;
+      relativeLabel: string;
+      income: number;
+      net: number;
+      grossGoal: number;
+      netGoal: number;
+      grossProgressPct: number;
+      netProgressPct: number;
+      grossCompleted: boolean;
+      netCompleted: boolean;
+      grossDiff: number;
+      netDiff: number;
+      hasActivity: boolean;
+    }> = [];
+
+    let evaluatedGrossWeeks = 0;
+    let hitGrossWeeks = 0;
+    let evaluatedNetWeeks = 0;
+    let hitNetWeeks = 0;
+
+    for (let i = 1; i <= 8; i++) {
+      const wStart = subWeeks(startOfW, i);
+      const wEnd = subWeeks(endOfW, i);
+      const wStartStr = format(wStart, 'yyyy-MM-dd');
+      const wEndStr = format(wEnd, 'yyyy-MM-dd');
+      const rangeLabel = `${format(wStart, 'dd/MM')} – ${format(wEnd, 'dd/MM')}`;
+
+      const wTxs = (chartTransactionsAdjusted || []).filter((t) =>
+        isWithinInterval(parseLocalDate((t as any)._dateStr || t.date), { start: wStart, end: wEnd })
+      );
+      const wTotals = calcTotals(wTxs);
+      const wIncome = Math.round((wTotals.income + (wTotals.rendimentosReserva || 0)) * 100) / 100;
+      const wNet = Math.round((wTotals.net + wTotals.reserveAporte + (wTotals.rendimentosReserva || 0)) * 100) / 100;
+
+      const resolvedW = resolveDashboardWeeklyGoalForWeek(settings?.user_id, wStartStr, goal, netGoal);
+      const wGrossGoal = resolvedW.grossGoal;
+      const wNetGoal = resolvedW.netGoal;
+
+      const hasActivity = wTxs.length > 0 || wIncome !== 0 || wNet !== 0;
+      const gPct = wGrossGoal > 0 ? (wIncome / wGrossGoal) * 100 : 0;
+      const nPct = wNetGoal > 0 ? (wNet / wNetGoal) * 100 : 0;
+      const gHit = wGrossGoal > 0 && wIncome >= wGrossGoal;
+      const nHit = wNetGoal > 0 && wNet >= wNetGoal;
+
+      if (hasActivity && wGrossGoal > 0) {
+        evaluatedGrossWeeks += 1;
+        if (gHit) hitGrossWeeks += 1;
+      }
+      if (hasActivity && wNetGoal > 0) {
+        evaluatedNetWeeks += 1;
+        if (nHit) hitNetWeeks += 1;
+      }
+
+      history.push({
+        weekStartStr: wStartStr,
+        weekEndStr: wEndStr,
+        rangeLabel,
+        relativeLabel: i === 1 ? 'Semana passada' : `Há ${i} semanas`,
+        income: wIncome,
+        net: wNet,
+        grossGoal: wGrossGoal,
+        netGoal: wNetGoal,
+        grossProgressPct: gPct,
+        netProgressPct: nPct,
+        grossCompleted: gHit,
+        netCompleted: nHit,
+        grossDiff: Math.round((wIncome - wGrossGoal) * 100) / 100,
+        netDiff: Math.round((wNet - wNetGoal) * 100) / 100,
+        hasActivity,
+      });
+    }
 
     return {
       income: weeklyIncomeTotal,
@@ -1243,6 +1325,10 @@ export function useDashboardMetrics({
       neededDailyNet: remainingNet > 0 ? remainingNet / daysRemainingInclusive : 0,
       goal,
       netGoal,
+      lastGoal,
+      lastNetGoal,
+      currentWeekRangeLabel: `${format(startOfW, 'dd/MM')} – ${format(endOfW, 'dd/MM')}`,
+      lastWeekRangeLabel: `${format(startOfLastW, 'dd/MM')} – ${format(endOfLastW, 'dd/MM')}`,
       progress: Math.min(progress, 100),
       lastProgress: Math.min(lastProgress, 100),
       netProgress: Math.min(netProgress, 100),
@@ -1263,8 +1349,15 @@ export function useDashboardMetrics({
           : weeklyNet > 0
           ? 100
           : 0,
+      history,
+      historySummary: {
+        evaluatedGrossWeeks,
+        hitGrossWeeks,
+        evaluatedNetWeeks,
+        hitNetWeeks,
+      },
     };
-  }, [chartTransactionsAdjusted, calcTotals, settings?.weekly_goal, settings?.weekly_net_goal]);
+  }, [chartTransactionsAdjusted, calcTotals, settings?.weekly_goal, settings?.weekly_net_goal, settings?.user_id]);
 
   const urgentBillsAlert = useMemo(() => {
     const todayStr = getTodayLocalDateStr();

@@ -35,6 +35,8 @@ import {
   getEffectiveAportesInPeriod,
   calculateReserveGoalProjection,
   calculateReserveYieldStats,
+  calculateReserveAporteBreakdown,
+  calculateReserveWeeklyHistory,
   isReserveBoostActive,
   getRuleBoostDeltaLabel,
   getBoostSpeedupComparison,
@@ -46,6 +48,7 @@ import {
   toDateInputString,
   calculateReserveWeeklyProgress
 } from '../components/reserves/reserveUtils';
+import { recordReserveWeeklyGoalSnapshot } from '../lib/goalHistoryStorage';
 import { cacheManager } from '../lib/cacheManager';
 import { syncQueueManager } from '../lib/syncQueue';
 import { getCurrentLocalTimeStr, normalizeTimeStr, setRtTimeEntry } from '../lib/timeUtils';
@@ -242,9 +245,20 @@ export function Reserves() {
       ? Math.round((totalYield / totalDepositedBase) * 1000) / 10
       : 0;
 
+    let totalGoalSuggestionAported = 0;
+    let totalGoalManualAported = 0;
+
+    activeReserves.forEach(r => {
+      const br = calculateReserveAporteBreakdown(r, reserveTransactions);
+      totalGoalSuggestionAported += br.suggestionAportesTotal;
+      totalGoalManualAported += br.manualAportesTotal;
+    });
+
     return {
       totalBalance,
       totalGoal,
+      totalGoalSuggestionAported: Math.round(totalGoalSuggestionAported * 100) / 100,
+      totalGoalManualAported: Math.round(totalGoalManualAported * 100) / 100,
       totalPendingSuggestion,
       totalYield,
       yieldPct,
@@ -253,36 +267,150 @@ export function Reserves() {
     };
   }, [activeReserves, reserves, transactions, reserveTransactions, settings?.operational_expense_categories]);
 
-  // Consolidated weekly contribution progress across active non-paused reserves
+  // Consolidated weekly contribution progress & history across active reserves
   const weeklySummary = useMemo(() => {
     let weeklyTotalTarget = 0;
     let weeklyTotalAported = 0;
+    let weeklyTotalRuleAported = 0;
+    let weeklyTotalManualAported = 0;
     let weeklyGoalCount = 0;
     let weeklyRangeLabel = '';
+    let currentWeekStartStr = '';
+
+    const historyByWeekMap = new Map<
+      string,
+      {
+        weekStartStr: string;
+        weekEndStr: string;
+        rangeLabel: string;
+        relativeLabel: string;
+        totalTarget: number;
+        totalRuleAportes: number;
+        totalManualAportes: number;
+        totalCounted: number;
+        activeReservesWithGoal: number;
+        hitReservesCount: number;
+        hasActivity: boolean;
+      }
+    >();
 
     activeReserves.forEach(r => {
       const wp = calculateReserveWeeklyProgress(r, transactions, reserveTransactions, {
         operationalCategories: settings?.operational_expense_categories,
+        userId: settings?.user_id || r.user_id,
       });
       if (!weeklyRangeLabel) weeklyRangeLabel = wp.weekRangeLabel;
-      if (r.is_paused) return;
+      if (!currentWeekStartStr) currentWeekStartStr = wp.weekStartStr;
 
-      if (wp.hasTarget) {
-        weeklyTotalTarget += wp.weeklyTarget;
-        weeklyTotalAported += wp.weeklyCountedAportes;
-        weeklyGoalCount += 1;
-      } else if (wp.mode !== 'off' && wp.weeklyTotalAportes > 0) {
-        weeklyTotalAported += wp.weeklyCountedAportes;
+      if (!r.is_paused) {
+        if (wp.hasTarget) {
+          weeklyTotalTarget += wp.weeklyTarget;
+          weeklyTotalAported += wp.weeklyCountedAportes;
+          weeklyTotalRuleAported += wp.weeklyRuleAportes;
+          weeklyTotalManualAported += wp.weeklyManualAportes;
+          weeklyGoalCount += 1;
+        } else if (wp.mode !== 'off' && wp.weeklyTotalAportes > 0) {
+          weeklyTotalAported += wp.weeklyCountedAportes;
+          weeklyTotalRuleAported += wp.weeklyRuleAportes;
+          weeklyTotalManualAported += wp.weeklyManualAportes;
+        }
       }
+
+      const hist = calculateReserveWeeklyHistory(r, transactions, reserveTransactions, {
+        weeksCount: 8,
+        operationalCategories: settings?.operational_expense_categories,
+        userId: settings?.user_id || r.user_id,
+      });
+
+      hist.forEach(entry => {
+        if (!entry.existedInWeek) return;
+        const existing = historyByWeekMap.get(entry.weekStartStr) || {
+          weekStartStr: entry.weekStartStr,
+          weekEndStr: entry.weekEndStr,
+          rangeLabel: entry.weekRangeLabel,
+          relativeLabel: entry.relativeLabel,
+          totalTarget: 0,
+          totalRuleAportes: 0,
+          totalManualAportes: 0,
+          totalCounted: 0,
+          activeReservesWithGoal: 0,
+          hitReservesCount: 0,
+          hasActivity: false,
+        };
+
+        if (entry.hasTarget) {
+          existing.totalTarget += entry.weeklyTarget;
+          existing.activeReservesWithGoal += 1;
+          if (entry.isWeeklyGoalReached) {
+            existing.hitReservesCount += 1;
+          }
+        }
+        if (entry.mode !== 'off' || entry.hasActivity) {
+          existing.totalRuleAportes += entry.weeklyRuleAportes;
+          existing.totalManualAportes += entry.weeklyManualAportes;
+          existing.totalCounted += entry.weeklyCountedAportes;
+        }
+        if (entry.hasActivity) existing.hasActivity = true;
+
+        historyByWeekMap.set(entry.weekStartStr, existing);
+      });
     });
+
+    const weeklyHistory = Array.from(historyByWeekMap.values())
+      .sort((a, b) => b.weekStartStr.localeCompare(a.weekStartStr))
+      .map(item => {
+        const totalTarget = Math.round(item.totalTarget * 100) / 100;
+        const totalRuleAportes = Math.round(item.totalRuleAportes * 100) / 100;
+        const totalManualAportes = Math.round(item.totalManualAportes * 100) / 100;
+        const totalCounted = Math.round(item.totalCounted * 100) / 100;
+        const progressPct = totalTarget > 0 ? Math.min(100, Math.round((totalCounted / totalTarget) * 100)) : 0;
+        return {
+          ...item,
+          totalTarget,
+          totalRuleAportes,
+          totalManualAportes,
+          totalCounted,
+          progressPct,
+          isReached: totalTarget > 0 && totalCounted >= totalTarget,
+        };
+      });
 
     return {
       weeklyTotalTarget: Math.round(weeklyTotalTarget * 100) / 100,
       weeklyTotalAported: Math.round(weeklyTotalAported * 100) / 100,
+      weeklyTotalRuleAported: Math.round(weeklyTotalRuleAported * 100) / 100,
+      weeklyTotalManualAported: Math.round(weeklyTotalManualAported * 100) / 100,
       weeklyGoalCount,
       weeklyRangeLabel,
+      currentWeekStartStr,
+      weeklyHistory,
     };
-  }, [activeReserves, transactions, reserveTransactions, settings?.operational_expense_categories]);
+  }, [activeReserves, transactions, reserveTransactions, settings?.operational_expense_categories, settings?.user_id]);
+
+  // Seed baseline weekly goal snapshots for the current week so past weeks retain their target
+  useEffect(() => {
+    if (!weeklySummary.currentWeekStartStr || activeReserves.length === 0) return;
+    activeReserves.forEach(r => {
+      const wp = calculateReserveWeeklyProgress(r, transactions, reserveTransactions, {
+        operationalCategories: settings?.operational_expense_categories,
+        userId: settings?.user_id || r.user_id,
+      });
+      if (wp.hasTarget || wp.mode === 'fixed' || wp.mode === 'off') {
+        recordReserveWeeklyGoalSnapshot(
+          settings?.user_id || r.user_id,
+          r.id,
+          weeklySummary.currentWeekStartStr,
+          {
+            mode: wp.mode,
+            amount: r.weekly_goal_amount ?? null,
+            resolvedTarget: wp.weeklyTarget,
+            includeManual: wp.includeManual,
+          },
+          true
+        );
+      }
+    });
+  }, [activeReserves, transactions, reserveTransactions, settings?.operational_expense_categories, settings?.user_id, weeklySummary.currentWeekStartStr]);
 
   // Filtered reserves list for cards with configurable sorting
   const filteredCards = useMemo(() => {
@@ -804,6 +932,25 @@ export function Reserves() {
       }
 
       await updateReserve(reserveToEdit.id, finalPayload);
+      if (weeklySummary.currentWeekStartStr) {
+        const simulated = { ...reserveToEdit, ...finalPayload } as Reserve;
+        const wp = calculateReserveWeeklyProgress(simulated, transactions, reserveTransactions, {
+          operationalCategories: settings?.operational_expense_categories,
+          userId: settings?.user_id || reserveToEdit.user_id,
+        });
+        recordReserveWeeklyGoalSnapshot(
+          settings?.user_id || reserveToEdit.user_id,
+          reserveToEdit.id,
+          weeklySummary.currentWeekStartStr,
+          {
+            mode: wp.mode,
+            amount: simulated.weekly_goal_amount ?? null,
+            resolvedTarget: wp.weeklyTarget,
+            includeManual: wp.includeManual,
+          },
+          false
+        );
+      }
       if ((goalChanged || ruleReenabled) && hasActiveRuleAfterSave) {
         toast.success('Reserva atualizada e sugestão de aporte recalculada a partir de agora!');
       } else {
@@ -1011,6 +1158,26 @@ export function Reserves() {
         weekly_goal_include_manual: u.weekly_goal_include_manual,
       };
       await updateReserve(u.reserveId, payload);
+      const baseRes = reserves.find(r => r.id === u.reserveId);
+      if (baseRes && weeklySummary.currentWeekStartStr) {
+        const simulated = { ...baseRes, ...payload } as Reserve;
+        const wp = calculateReserveWeeklyProgress(simulated, transactions, reserveTransactions, {
+          operationalCategories: settings?.operational_expense_categories,
+          userId: settings?.user_id || baseRes.user_id,
+        });
+        recordReserveWeeklyGoalSnapshot(
+          settings?.user_id || baseRes.user_id,
+          u.reserveId,
+          weeklySummary.currentWeekStartStr,
+          {
+            mode: wp.mode,
+            amount: u.weekly_goal_amount,
+            resolvedTarget: wp.weeklyTarget,
+            includeManual: wp.includeManual,
+          },
+          false
+        );
+      }
       if (auditReserve?.id === u.reserveId) {
         setAuditReserve(prev => (prev ? { ...prev, ...payload } : null));
       }
@@ -1162,6 +1329,8 @@ export function Reserves() {
       <ReservesHeader
         totalBalance={totals.totalBalance}
         totalGoal={totals.totalGoal}
+        totalGoalSuggestionAported={totals.totalGoalSuggestionAported}
+        totalGoalManualAported={totals.totalGoalManualAported}
         totalPendingSuggestion={totals.totalPendingSuggestion}
         totalYield={totals.totalYield}
         yieldPct={totals.yieldPct}
@@ -1180,9 +1349,12 @@ export function Reserves() {
         }}
         boostActiveCount={boostActiveCount}
         weeklyTotalAported={weeklySummary.weeklyTotalAported}
+        weeklyTotalRuleAported={weeklySummary.weeklyTotalRuleAported}
+        weeklyTotalManualAported={weeklySummary.weeklyTotalManualAported}
         weeklyTotalTarget={weeklySummary.weeklyTotalTarget}
         weeklyRangeLabel={weeklySummary.weeklyRangeLabel}
         weeklyGoalCount={weeklySummary.weeklyGoalCount}
+        weeklyHistory={weeklySummary.weeklyHistory}
         onOpenWeeklyGoals={() => setShowWeeklyGoalsModal(true)}
         hideValues={hideValues}
         setHideValues={setHideValues}

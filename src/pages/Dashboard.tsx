@@ -7,6 +7,8 @@ import { getEffectiveUserId } from '../lib/authUtils';
 import { syncQueueManager } from '../lib/syncQueue';
 import { planningStorage, ExpenseBudgetsMap } from '../lib/planningStorage';
 import { supabase } from '../lib/supabase';
+import { startOfWeek, format } from 'date-fns';
+import { recordDashboardWeeklyGoalSnapshot } from '../lib/goalHistoryStorage';
 import { useData } from '../contexts/DataContext';
 import { useDashboardMetrics } from '../hooks/useDashboardMetrics';
 import { ExecutiveReportModal } from '../components/ExecutiveReportModal';
@@ -314,12 +316,24 @@ export function Dashboard() {
     selectedIndicator,
   });
 
+  useEffect(() => {
+    if (!settings?.user_id) return;
+    const g = Number(settings.weekly_goal || 0);
+    const ng = Number(settings.weekly_net_goal || 0);
+    if (g > 0 || ng > 0) {
+      const currentWeekStart = format(startOfWeek(new Date(), { weekStartsOn: 1 }), 'yyyy-MM-dd');
+      recordDashboardWeeklyGoalSnapshot(settings.user_id, currentWeekStart, g, ng, true);
+    }
+  }, [settings?.user_id, settings?.weekly_goal, settings?.weekly_net_goal]);
+
   const handleSaveWeeklyGoal = async () => {
     try {
       const userId = await getEffectiveUserId();
       const parsedValue = Number(String(tempWeeklyGoal || '').replace(/\D/g, '')) / 100;
       const parsedNetValue = Number(String(tempWeeklyNetGoal || '').replace(/\D/g, '')) / 100;
       if (userId) {
+        const currentWeekStart = format(startOfWeek(new Date(), { weekStartsOn: 1 }), 'yyyy-MM-dd');
+        recordDashboardWeeklyGoalSnapshot(userId, currentWeekStart, parsedValue, parsedNetValue, false);
         if (navigator.onLine) {
           try {
             await supabase.from('user_settings').upsert({

@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { motion } from 'motion/react';
 import { 
   PiggyBank, 
@@ -13,15 +14,37 @@ import {
   EyeOff,
   Rocket,
   CalendarDays,
-  SlidersHorizontal
+  SlidersHorizontal,
+  ChevronDown,
+  ChevronUp,
+  CheckCircle2,
+  XCircle
 } from 'lucide-react';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { formatCurrency } from './reserveUtils';
 
+export interface ConsolidatedWeeklyReserveHistoryItem {
+  weekStartStr: string;
+  weekEndStr: string;
+  rangeLabel: string;
+  relativeLabel: string;
+  totalTarget: number;
+  totalRuleAportes: number;
+  totalManualAportes: number;
+  totalCounted: number;
+  progressPct: number;
+  isReached: boolean;
+  activeReservesWithGoal: number;
+  hitReservesCount: number;
+  hasActivity: boolean;
+}
+
 interface ReservesHeaderProps {
   totalBalance: number;
   totalGoal: number;
+  totalGoalSuggestionAported?: number;
+  totalGoalManualAported?: number;
   totalPendingSuggestion: number;
   totalYield: number;
   yieldPct?: number;
@@ -34,9 +57,12 @@ interface ReservesHeaderProps {
   onOpenBoost?: () => void;
   boostActiveCount?: number;
   weeklyTotalAported?: number;
+  weeklyTotalRuleAported?: number;
+  weeklyTotalManualAported?: number;
   weeklyTotalTarget?: number;
   weeklyRangeLabel?: string;
   weeklyGoalCount?: number;
+  weeklyHistory?: ConsolidatedWeeklyReserveHistoryItem[];
   onOpenWeeklyGoals?: () => void;
   hideValues?: boolean;
   setHideValues?: (hide: boolean) => void;
@@ -45,6 +71,8 @@ interface ReservesHeaderProps {
 export function ReservesHeader({
   totalBalance,
   totalGoal,
+  totalGoalSuggestionAported = 0,
+  totalGoalManualAported = 0,
   totalPendingSuggestion,
   totalYield,
   yieldPct = 0,
@@ -57,13 +85,18 @@ export function ReservesHeader({
   onOpenBoost,
   boostActiveCount = 0,
   weeklyTotalAported = 0,
+  weeklyTotalRuleAported = 0,
+  weeklyTotalManualAported = 0,
   weeklyTotalTarget = 0,
   weeklyRangeLabel = '',
   weeklyGoalCount = 0,
+  weeklyHistory = [],
   onOpenWeeklyGoals,
   hideValues,
   setHideValues
 }: ReservesHeaderProps) {
+  const [showWeeklyHistory, setShowWeeklyHistory] = useState(false);
+
   const goalProgress = totalGoal > 0 ? Math.min(100, Math.round((totalBalance / totalGoal) * 100)) : 0;
   const weeklyProgressPct =
     weeklyTotalTarget > 0
@@ -71,8 +104,25 @@ export function ReservesHeader({
       : weeklyTotalAported > 0
         ? 100
         : 0;
+  const weeklyRuleWidthPct =
+    weeklyTotalTarget > 0
+      ? Math.min(100, Math.round((weeklyTotalRuleAported / weeklyTotalTarget) * 100))
+      : weeklyTotalAported > 0
+        ? Math.round((weeklyTotalRuleAported / weeklyTotalAported) * 100)
+        : 0;
+  const weeklyManualWidthPct =
+    weeklyTotalTarget > 0
+      ? Math.min(100 - weeklyRuleWidthPct, Math.round((weeklyTotalManualAported / weeklyTotalTarget) * 100))
+      : weeklyTotalAported > 0
+        ? Math.max(0, 100 - weeklyRuleWidthPct)
+        : 0;
+
   const weeklyRemaining = Math.max(0, Math.round((weeklyTotalTarget - weeklyTotalAported) * 100) / 100);
   const weeklyDone = weeklyTotalTarget > 0 && weeklyTotalAported >= weeklyTotalTarget;
+
+  const relevantHistory = weeklyHistory.filter((h) => h.totalTarget > 0 || h.hasActivity);
+  const evaluatedWeeks = relevantHistory.filter((h) => h.totalTarget > 0);
+  const hitWeeksCount = evaluatedWeeks.filter((h) => h.isReached).length;
 
   return (
     <div className="space-y-3">
@@ -87,8 +137,8 @@ export function ReservesHeader({
               <h1 className="text-lg sm:text-xl font-black tracking-tight text-foreground">
                 Gestão de Reservas
               </h1>
-              <span className="px-1.5 py-0.2 text-[10px] font-bold rounded-full bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20">
-                {activeCount} {activeCount === 1 ? 'ativa' : 'ativas'}
+              <span className="text-[11px] font-bold text-indigo-600 dark:text-indigo-400">
+                · {activeCount} {activeCount === 1 ? 'ativa' : 'ativas'}
               </span>
             </div>
             <p className="text-[11px] text-muted-foreground font-medium truncate max-w-[280px] sm:max-w-none">
@@ -99,7 +149,6 @@ export function ReservesHeader({
 
         {/* Action Buttons */}
         <div className="flex items-center gap-1.5 flex-wrap">
-          {/* Privacy Toggle */}
           {setHideValues && (
             <button
               onClick={() => setHideValues(!hideValues)}
@@ -111,7 +160,6 @@ export function ReservesHeader({
             </button>
           )}
 
-          {/* Modo Boost Button */}
           {onOpenBoost && (
             <Button
               onClick={onOpenBoost}
@@ -129,7 +177,6 @@ export function ReservesHeader({
             </Button>
           )}
 
-          {/* Mass Aporte Trigger Button */}
           <Button
             onClick={onOpenMassAporte}
             size="sm"
@@ -144,7 +191,6 @@ export function ReservesHeader({
             )}
           </Button>
 
-          {/* Create Reserve */}
           <Button
             onClick={onOpenCreate}
             size="sm"
@@ -157,7 +203,7 @@ export function ReservesHeader({
         </div>
       </div>
 
-      {/* KPI Cards Grid - 2 columns on mobile, 4 on desktop */}
+      {/* KPI Cards Grid */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-3">
         {/* Total Reservado */}
         <Card className="relative overflow-hidden border-border/80 bg-gradient-to-br from-card to-muted/20 shadow-2xs p-2.5 sm:p-3.5 text-left flex flex-col justify-between">
@@ -170,7 +216,7 @@ export function ReservesHeader({
             </div>
           </div>
           <div className="mt-1">
-            <h3 className="text-base sm:text-xl font-black text-foreground tracking-tight font-mono">
+            <h3 className="text-base sm:text-xl font-black text-foreground tracking-tight font-mono tabular-nums">
               {hideValues ? 'R$ •••••' : formatCurrency(totalBalance)}
             </h3>
             <p className="text-[10px] text-muted-foreground font-medium mt-0.5 truncate">
@@ -191,14 +237,13 @@ export function ReservesHeader({
           </div>
           <div className="mt-1">
             <div className="flex items-baseline justify-between">
-              <h3 className="text-base sm:text-xl font-black text-foreground tracking-tight font-mono truncate">
+              <h3 className="text-base sm:text-xl font-black text-foreground tracking-tight font-mono tabular-nums truncate">
                 {hideValues ? 'R$ •••••' : formatCurrency(totalGoal)}
               </h3>
               <span className="text-[10px] sm:text-xs font-black text-emerald-600 dark:text-emerald-400 font-mono ml-1">
                 {goalProgress}%
               </span>
             </div>
-            {/* Progress Bar */}
             <div className="w-full bg-muted/60 h-1 sm:h-1.5 rounded-full mt-1.5 overflow-hidden">
               <motion.div
                 initial={{ width: 0 }}
@@ -207,6 +252,13 @@ export function ReservesHeader({
                 className="h-full bg-gradient-to-r from-emerald-500 to-teal-500 rounded-full"
               />
             </div>
+            {(totalGoalSuggestionAported > 0 || totalGoalManualAported > 0) && (
+              <div className="text-[9.5px] text-muted-foreground font-mono mt-1 truncate">
+                Sug: <strong className="text-indigo-500">{hideValues ? '••' : formatCurrency(totalGoalSuggestionAported)}</strong>
+                {' · '}
+                Man: <strong className="text-teal-500">{hideValues ? '••' : formatCurrency(totalGoalManualAported)}</strong>
+              </div>
+            )}
           </div>
         </Card>
 
@@ -228,17 +280,17 @@ export function ReservesHeader({
             </div>
           </div>
           <div className="mt-1">
-            <h3 className="text-base sm:text-xl font-black text-foreground tracking-tight font-mono">
+            <h3 className="text-base sm:text-xl font-black text-foreground tracking-tight font-mono tabular-nums">
               {hideValues ? 'R$ •••••' : formatCurrency(totalPendingSuggestion)}
             </h3>
             <p className="text-[10px] text-muted-foreground font-medium mt-0.5 truncate">
               {totalPendingSuggestion > 0 ? (
                 <span className="text-amber-600 dark:text-amber-400 font-semibold">
-                  {boostActiveCount > 0 ? `🚀 Boost ativo (${boostActiveCount}) • Aportar` : 'Aporte sugerido pendente'}
+                  {boostActiveCount > 0 ? `Boost ativo (${boostActiveCount}) · Aportar` : 'Aporte sugerido pendente'}
                 </span>
               ) : (
                 <span className="text-emerald-600 dark:text-emerald-400 font-semibold">
-                  {boostActiveCount > 0 ? `🚀 Boost ativo (${boostActiveCount}) • Em dia` : 'Regras em dia'}
+                  {boostActiveCount > 0 ? `Boost ativo (${boostActiveCount}) · Em dia` : 'Regras em dia'}
                 </span>
               )}
             </p>
@@ -257,11 +309,11 @@ export function ReservesHeader({
           </div>
           <div className="mt-1">
             <div className="flex items-baseline justify-between gap-1">
-              <h3 className="text-base sm:text-xl font-black text-blue-600 dark:text-blue-400 tracking-tight font-mono truncate">
+              <h3 className="text-base sm:text-xl font-black text-blue-600 dark:text-blue-400 tracking-tight font-mono tabular-nums truncate">
                 {hideValues ? 'R$ •••••' : `+${formatCurrency(totalYield)}`}
               </h3>
               {yieldPct > 0 && (
-                <span className="px-1.5 py-0.2 text-[10px] font-black rounded-md bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 font-mono shrink-0">
+                <span className="text-[10px] font-black text-emerald-600 dark:text-emerald-400 font-mono shrink-0">
                   +{yieldPct.toFixed(1)}%
                 </span>
               )}
@@ -283,30 +335,30 @@ export function ReservesHeader({
       {/* Meta Semanal Consolidada de Aportes */}
       {onOpenWeeklyGoals && (
         <Card
-          className={`border p-2.5 sm:p-3 text-left transition-all ${
+          className={`border p-3 text-left transition-all space-y-2.5 ${
             weeklyDone
               ? 'border-emerald-500/35 bg-gradient-to-r from-emerald-500/10 via-card to-teal-500/5'
               : 'border-indigo-500/25 bg-gradient-to-r from-indigo-500/[0.06] via-card to-violet-500/[0.04]'
           }`}
         >
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-            <div className="flex items-center gap-2.5 min-w-0">
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-2.5">
+            <div className="flex items-start sm:items-center gap-2.5 min-w-0">
               <div
-                className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 ${
+                className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
                   weeklyDone
                     ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
                     : 'bg-indigo-500/15 text-indigo-600 dark:text-indigo-400'
                 }`}
               >
-                <CalendarDays className="w-3.5 h-3.5" />
+                <CalendarDays className="w-4 h-4" />
               </div>
-              <div className="min-w-0">
-                <div className="flex items-center gap-1.5 flex-wrap">
-                  <span className="text-[11px] font-black text-foreground">
+              <div className="min-w-0 space-y-0.5">
+                <div className="flex items-center gap-2 flex-wrap text-[11px]">
+                  <span className="font-black text-foreground">
                     Meta Semanal de Aportes
                   </span>
                   {weeklyRangeLabel && (
-                    <span className="px-1.5 py-0.2 rounded-md bg-muted text-muted-foreground text-[9.5px] font-bold font-mono">
+                    <span className="text-muted-foreground text-[10px] font-bold font-mono">
                       {weeklyRangeLabel}
                     </span>
                   )}
@@ -316,15 +368,17 @@ export function ReservesHeader({
                     </span>
                   )}
                 </div>
-                <p className="text-[10.5px] text-muted-foreground font-mono">
-                  Aportado na semana:{' '}
-                  <strong className="text-foreground">
-                    {hideValues ? 'R$ •••' : formatCurrency(weeklyTotalAported)}
-                  </strong>
+
+                <p className="text-[11px] text-muted-foreground font-mono tabular-nums flex flex-wrap items-center gap-x-1.5">
+                  <span>
+                    Contabilizado:{' '}
+                    <strong className="text-foreground">
+                      {hideValues ? 'R$ •••' : formatCurrency(weeklyTotalAported)}
+                    </strong>
+                  </span>
                   {weeklyTotalTarget > 0 && (
                     <>
-                      {' '}
-                      / {hideValues ? 'R$ •••' : formatCurrency(weeklyTotalTarget)}{' '}
+                      <span>/ {hideValues ? 'R$ •••' : formatCurrency(weeklyTotalTarget)}</span>
                       <span
                         className={`font-black ${
                           weeklyDone
@@ -336,34 +390,80 @@ export function ReservesHeader({
                       </span>
                       {weeklyDone ? (
                         <span className="text-emerald-600 dark:text-emerald-400 font-sans font-bold">
-                          {' '}
-                          · ✓ Meta semanal batida!
+                          · ✓ Meta semanal batida
                         </span>
                       ) : (
                         <span className="text-amber-600 dark:text-amber-400 font-sans font-bold">
-                          {' '}
                           · Faltam {hideValues ? 'R$ ••' : formatCurrency(weeklyRemaining)}
                         </span>
                       )}
                     </>
                   )}
                 </p>
+
+                {/* Separação detalhada: Pela Sugestão vs Aporte Manual */}
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[10px] text-muted-foreground">
+                  <span className="inline-flex items-center gap-1">
+                    <span className="w-2 h-2 rounded-xs bg-indigo-500 inline-block" />
+                    Pela Sugestão:{' '}
+                    <strong className="font-mono text-foreground tabular-nums">
+                      {hideValues ? 'R$ •••' : formatCurrency(weeklyTotalRuleAported)}
+                    </strong>
+                  </span>
+                  <span className="inline-flex items-center gap-1">
+                    <span className="w-2 h-2 rounded-xs bg-teal-500 inline-block" />
+                    Aportes Manuais:{' '}
+                    <strong className="font-mono text-foreground tabular-nums">
+                      {hideValues ? 'R$ •••' : formatCurrency(weeklyTotalManualAported)}
+                    </strong>
+                  </span>
+                </div>
               </div>
             </div>
 
-            <div className="flex items-center gap-2.5 shrink-0">
+            <div className="flex items-center gap-2 shrink-0 flex-wrap">
               {weeklyTotalTarget > 0 && (
-                <div className="hidden md:block w-28 bg-muted/70 h-1.5 rounded-full overflow-hidden">
-                  <div
-                    className={`h-full rounded-full transition-all duration-500 ${
-                      weeklyDone
-                        ? 'bg-emerald-500'
-                        : 'bg-gradient-to-r from-indigo-500 to-violet-500'
-                    }`}
-                    style={{ width: `${weeklyProgressPct}%` }}
-                  />
+                <div className="hidden lg:flex w-28 bg-muted/70 h-1.5 rounded-full overflow-hidden">
+                  {weeklyRuleWidthPct > 0 && (
+                    <div
+                      className="h-full bg-indigo-500 transition-all duration-500"
+                      style={{ width: `${weeklyRuleWidthPct}%` }}
+                      title={`Sugestão: ${formatCurrency(weeklyTotalRuleAported)}`}
+                    />
+                  )}
+                  {weeklyManualWidthPct > 0 && (
+                    <div
+                      className="h-full bg-teal-500 transition-all duration-500"
+                      style={{ width: `${weeklyManualWidthPct}%` }}
+                      title={`Manual: ${formatCurrency(weeklyTotalManualAported)}`}
+                    />
+                  )}
                 </div>
               )}
+
+              {relevantHistory.length > 0 && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setShowWeeklyHistory((prev) => !prev)}
+                  className={`h-7 px-2.5 rounded-xl text-[10.5px] font-bold gap-1 cursor-pointer ${
+                    showWeeklyHistory
+                      ? 'bg-indigo-500/15 border-indigo-500/40 text-indigo-600 dark:text-indigo-400'
+                      : 'border-border/70 text-muted-foreground hover:text-foreground'
+                  }`}
+                >
+                  <HistIcon className="w-3 h-3" />
+                  <span>Anteriores</span>
+                  {evaluatedWeeks.length > 0 && (
+                    <span className="font-mono text-foreground">
+                      {hitWeeksCount}/{evaluatedWeeks.length}
+                    </span>
+                  )}
+                  {showWeeklyHistory ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
+                </Button>
+              )}
+
               <Button
                 type="button"
                 variant="outline"
@@ -378,15 +478,106 @@ export function ReservesHeader({
           </div>
 
           {weeklyTotalTarget > 0 && (
-            <div className="md:hidden w-full bg-muted/70 h-1 rounded-full overflow-hidden mt-2">
-              <div
-                className={`h-full rounded-full transition-all duration-500 ${
-                  weeklyDone
-                    ? 'bg-emerald-500'
-                    : 'bg-gradient-to-r from-indigo-500 to-violet-500'
-                }`}
-                style={{ width: `${weeklyProgressPct}%` }}
-              />
+            <div className="lg:hidden w-full bg-muted/70 h-1.5 rounded-full overflow-hidden flex">
+              {weeklyRuleWidthPct > 0 && (
+                <div
+                  className="h-full bg-indigo-500 transition-all duration-500"
+                  style={{ width: `${weeklyRuleWidthPct}%` }}
+                />
+              )}
+              {weeklyManualWidthPct > 0 && (
+                <div
+                  className="h-full bg-teal-500 transition-all duration-500"
+                  style={{ width: `${weeklyManualWidthPct}%` }}
+                />
+              )}
+            </div>
+          )}
+
+          {/* Histórico Consolidado de Metas Semanais Anteriores */}
+          {showWeeklyHistory && relevantHistory.length > 0 && (
+            <div className="pt-2.5 border-t border-border/50 space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[10.5px]">
+                <span className="font-black text-foreground uppercase tracking-wider">
+                  Histórico de Metas Semanais das Reservas
+                </span>
+                {evaluatedWeeks.length > 0 && (
+                  <span className="text-muted-foreground font-semibold">
+                    Metas batidas:{' '}
+                    <strong className="font-mono text-foreground">
+                      {hitWeeksCount}/{evaluatedWeeks.length}
+                    </strong>{' '}
+                    semanas
+                  </span>
+                )}
+              </div>
+
+              <div className="divide-y divide-border/40 border border-border/50 rounded-xl overflow-hidden bg-background/60">
+                {relevantHistory.map((item) => {
+                  const missingAmt = Math.max(0, Math.round((item.totalTarget - item.totalCounted) * 100) / 100);
+                  return (
+                    <div
+                      key={item.weekStartStr}
+                      className="px-3 py-2 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-[10.5px]"
+                    >
+                      <div className="space-y-0.5 min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="font-extrabold text-foreground">{item.relativeLabel}</span>
+                          <span className="font-mono text-muted-foreground">{item.rangeLabel}</span>
+                          {item.totalTarget > 0 && (
+                            <span className="font-mono text-muted-foreground">
+                              · Meta:{' '}
+                              <strong className="text-foreground">
+                                {hideValues ? 'R$ •••' : formatCurrency(item.totalTarget)}
+                              </strong>
+                            </span>
+                          )}
+                        </div>
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[10px] text-muted-foreground font-mono">
+                          <span>
+                            Sugestão:{' '}
+                            <strong className="text-indigo-600 dark:text-indigo-400">
+                              {hideValues ? '••' : formatCurrency(item.totalRuleAportes)}
+                            </strong>
+                          </span>
+                          <span>
+                            Manual:{' '}
+                            <strong className="text-teal-600 dark:text-teal-400">
+                              {hideValues ? '••' : formatCurrency(item.totalManualAportes)}
+                            </strong>
+                          </span>
+                          <span>
+                            Total:{' '}
+                            <strong className="text-foreground">
+                              {hideValues ? '••' : formatCurrency(item.totalCounted)}
+                            </strong>
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-2 shrink-0">
+                        {item.totalTarget > 0 ? (
+                          item.isReached ? (
+                            <span className="inline-flex items-center gap-1 text-[10.5px] font-extrabold text-emerald-600 dark:text-emerald-400">
+                              <CheckCircle2 className="w-3.5 h-3.5" />
+                              Batida ({item.progressPct}%)
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 text-[10.5px] font-extrabold text-rose-500">
+                              <XCircle className="w-3.5 h-3.5" />
+                              Não batida ({item.progressPct}% · faltou {hideValues ? '••' : formatCurrency(missingAmt)})
+                            </span>
+                          )
+                        ) : (
+                          <span className="text-[10px] text-muted-foreground font-semibold">
+                            Sem meta definida
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
             </div>
           )}
         </Card>
@@ -423,4 +614,3 @@ export function ReservesHeader({
     </div>
   );
 }
-

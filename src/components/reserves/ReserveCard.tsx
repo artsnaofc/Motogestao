@@ -26,7 +26,10 @@ import {
   Landmark,
   Calendar,
   CalendarDays,
-  Rocket
+  Rocket,
+  ChevronDown,
+  ChevronUp,
+  XCircle
 } from 'lucide-react';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -34,10 +37,13 @@ import { Reserve, ReserveTransaction, Transaction } from '../../types';
 import { 
   iconOptions, 
   formatCurrency, 
+  formatDateDisplay,
   calculateSuggestion, 
   getEffectiveAportesInPeriod,
   calculateReserveGoalProjection,
   calculateReserveYieldStats,
+  calculateReserveAporteBreakdown,
+  calculateReserveWeeklyHistory,
   isReserveBoostActive,
   getEffectiveRuleValue,
   getRuleBoostDeltaLabel,
@@ -98,6 +104,8 @@ export function ReserveCard({
   hideValues
 }: ReserveCardProps) {
   const [showMenu, setShowMenu] = useState(false);
+  const [showGoalDetails, setShowGoalDetails] = useState(false);
+  const [showWeeklyHistory, setShowWeeklyHistory] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
 
   // Close menu on outside click
@@ -139,12 +147,21 @@ export function ReserveCard({
   // Recent transactions count & Yield stats
   const yieldStats = calculateReserveYieldStats(reserve, reserveTransactions);
   const totalYield = yieldStats.yieldAmount;
+  const aporteBreakdown = calculateReserveAporteBreakdown(reserve, reserveTransactions);
   const projection = calculateReserveGoalProjection(reserve, transactions, reserveTransactions, {
     operationalCategories,
   });
   const weeklyProgress = calculateReserveWeeklyProgress(reserve, transactions, reserveTransactions, {
     operationalCategories,
+    userId: reserve.user_id,
   });
+  const weeklyHistory = calculateReserveWeeklyHistory(reserve, transactions, reserveTransactions, {
+    weeksCount: 6,
+    operationalCategories,
+    userId: reserve.user_id,
+  }).filter(w => w.existedInWeek && (w.hasTarget || w.hasActivity));
+  const evaluatedWeeklyHistory = weeklyHistory.filter(w => w.hasTarget);
+  const hitWeeklyHistoryCount = evaluatedWeeklyHistory.filter(w => w.isWeeklyGoalReached).length;
   const boostSpeedup = boostActive
     ? getBoostSpeedupComparison(reserve, transactions, reserveTransactions, undefined, { operationalCategories })
     : null;
@@ -486,15 +503,185 @@ export function ReserveCard({
             </div>
           )}
 
+          {/* Detalhamento de Aportes na Meta da Reserva (Sugestão vs Manual) */}
+          {(hasGoal || aporteBreakdown.totalAportes > 0 || aporteBreakdown.initialBalance > 0) && (
+            <div className="mt-2 pt-2 border-t border-border/50 space-y-1.5 text-[10px]">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-bold text-muted-foreground">
+                  Origem dos Aportes {hasGoal ? 'na Meta' : 'na Reserva'}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setShowGoalDetails(prev => !prev)}
+                  className="inline-flex items-center gap-0.5 text-[10px] font-bold text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer shrink-0"
+                >
+                  <span>{showGoalDetails ? 'Ocultar detalhes' : 'Detalhar'}</span>
+                  {showGoalDetails ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
+                </button>
+              </div>
+
+              {aporteBreakdown.totalAportes > 0 && (
+                <div className="w-full bg-muted/70 h-1.5 rounded-full overflow-hidden flex">
+                  {aporteBreakdown.suggestionSharePct > 0 && (
+                    <div
+                      className="h-full bg-indigo-500 transition-all duration-500"
+                      style={{ width: `${aporteBreakdown.suggestionSharePct}%` }}
+                      title={`Pela Sugestão: ${formatCurrency(aporteBreakdown.suggestionAportesTotal)} (${aporteBreakdown.suggestionSharePct}%)`}
+                    />
+                  )}
+                  {aporteBreakdown.manualSharePct > 0 && (
+                    <div
+                      className="h-full bg-teal-500 transition-all duration-500"
+                      style={{ width: `${aporteBreakdown.manualSharePct}%` }}
+                      title={`Manual: ${formatCurrency(aporteBreakdown.manualAportesTotal)} (${aporteBreakdown.manualSharePct}%)`}
+                    />
+                  )}
+                </div>
+              )}
+
+              <div className="grid grid-cols-2 gap-2">
+                <div className="p-1.5 rounded-lg bg-indigo-500/[0.06] border border-indigo-500/15 space-y-0.5">
+                  <div className="flex items-center justify-between gap-1 text-[9.5px] text-muted-foreground">
+                    <span className="inline-flex items-center gap-1 font-bold text-indigo-600 dark:text-indigo-400">
+                      <span className="w-1.5 h-1.5 rounded-xs bg-indigo-500" />
+                      Sugestão
+                    </span>
+                    <span className="font-mono">{aporteBreakdown.suggestionAportesCount}x</span>
+                  </div>
+                  <div className="font-mono font-black text-foreground tabular-nums text-[11px]">
+                    {hideValues ? 'R$ •••' : formatCurrency(aporteBreakdown.suggestionAportesTotal)}
+                  </div>
+                  <div className="text-[9px] text-muted-foreground font-mono">
+                    {hasGoal
+                      ? `${aporteBreakdown.suggestionPctOfGoal}% da meta`
+                      : `${aporteBreakdown.suggestionSharePct}% dos aportes`}
+                  </div>
+                </div>
+
+                <div className="p-1.5 rounded-lg bg-teal-500/[0.06] border border-teal-500/15 space-y-0.5">
+                  <div className="flex items-center justify-between gap-1 text-[9.5px] text-muted-foreground">
+                    <span className="inline-flex items-center gap-1 font-bold text-teal-600 dark:text-teal-400">
+                      <span className="w-1.5 h-1.5 rounded-xs bg-teal-500" />
+                      Manual
+                    </span>
+                    <span className="font-mono">{aporteBreakdown.manualAportesCount}x</span>
+                  </div>
+                  <div className="font-mono font-black text-foreground tabular-nums text-[11px]">
+                    {hideValues ? 'R$ •••' : formatCurrency(aporteBreakdown.manualAportesTotal)}
+                  </div>
+                  <div className="text-[9px] text-muted-foreground font-mono">
+                    {hasGoal
+                      ? `${aporteBreakdown.manualPctOfGoal}% da meta`
+                      : `${aporteBreakdown.manualSharePct}% dos aportes`}
+                  </div>
+                </div>
+              </div>
+
+              {showGoalDetails && (
+                <div className="p-2.5 rounded-xl bg-muted/25 border border-border/60 space-y-2 text-[10px]">
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between font-mono">
+                      <span className="text-muted-foreground font-sans">Saldo inicial:</span>
+                      <span className="font-bold text-foreground">
+                        {hideValues ? 'R$ •••' : formatCurrency(aporteBreakdown.initialBalance)}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between font-mono">
+                      <span className="text-indigo-600 dark:text-indigo-400 font-sans font-semibold">
+                        Aportes pela Sugestão ({aporteBreakdown.suggestionAportesCount}):
+                      </span>
+                      <span className="font-black text-foreground">
+                        +{hideValues ? 'R$ •••' : formatCurrency(aporteBreakdown.suggestionAportesTotal)}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between font-mono">
+                      <span className="text-teal-600 dark:text-teal-400 font-sans font-semibold">
+                        Aportes Manuais ({aporteBreakdown.manualAportesCount}):
+                      </span>
+                      <span className="font-black text-foreground">
+                        +{hideValues ? 'R$ •••' : formatCurrency(aporteBreakdown.manualAportesTotal)}
+                      </span>
+                    </div>
+                    {aporteBreakdown.yieldTotal > 0 && (
+                      <div className="flex items-center justify-between font-mono">
+                        <span className="text-blue-600 dark:text-blue-400 font-sans">
+                          Rendimentos ({aporteBreakdown.yieldCount}):
+                        </span>
+                        <span className="font-bold text-blue-600 dark:text-blue-400">
+                          +{hideValues ? 'R$ •••' : formatCurrency(aporteBreakdown.yieldTotal)}
+                        </span>
+                      </div>
+                    )}
+                    {aporteBreakdown.withdrawalsTotal > 0 && (
+                      <div className="flex items-center justify-between font-mono">
+                        <span className="text-rose-500 font-sans">
+                          Resgates / Usos ({aporteBreakdown.withdrawalsCount}):
+                        </span>
+                        <span className="font-bold text-rose-500">
+                          -{hideValues ? 'R$ •••' : formatCurrency(aporteBreakdown.withdrawalsTotal)}
+                        </span>
+                      </div>
+                    )}
+                    <div className="flex items-center justify-between font-mono pt-1 border-t border-border/50">
+                      <span className="text-foreground font-sans font-bold">Total aportado (Sug. + Manual):</span>
+                      <span className="font-black text-foreground">
+                        {hideValues ? 'R$ •••' : formatCurrency(aporteBreakdown.totalAportes)}
+                      </span>
+                    </div>
+                  </div>
+
+                  {(aporteBreakdown.recentSuggestionItems.length > 0 || aporteBreakdown.recentManualItems.length > 0) && (
+                    <div className="pt-1.5 border-t border-border/50 space-y-1.5">
+                      {aporteBreakdown.recentSuggestionItems.length > 0 && (
+                        <div className="space-y-0.5">
+                          <div className="text-[9.5px] font-black text-indigo-600 dark:text-indigo-400 uppercase tracking-wider">
+                            Últimos pela Sugestão
+                          </div>
+                          {aporteBreakdown.recentSuggestionItems.slice(0, 3).map(item => (
+                            <div key={item.id} className="flex items-center justify-between gap-2 text-[9.5px]">
+                              <span className="text-muted-foreground truncate">
+                                <span className="font-mono">{formatDateDisplay(item.date)}</span> · {item.description}
+                              </span>
+                              <span className="font-mono font-bold text-foreground shrink-0">
+                                {hideValues ? '••' : formatCurrency(item.amount)}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+
+                      {aporteBreakdown.recentManualItems.length > 0 && (
+                        <div className="space-y-0.5">
+                          <div className="text-[9.5px] font-black text-teal-600 dark:text-teal-400 uppercase tracking-wider">
+                            Últimos Manuais
+                          </div>
+                          {aporteBreakdown.recentManualItems.slice(0, 3).map(item => (
+                            <div key={item.id} className="flex items-center justify-between gap-2 text-[9.5px]">
+                              <span className="text-muted-foreground truncate">
+                                <span className="font-mono">{formatDateDisplay(item.date)}</span> · {item.description}
+                              </span>
+                              <span className="font-mono font-bold text-foreground shrink-0">
+                                {hideValues ? '••' : formatCurrency(item.amount)}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+
           {/* Weekly Contribution Goal Strip (Meta Semanal de Aportes) */}
-          {!isInactive && (weeklyProgress.hasTarget || weeklyProgress.weeklyTotalAportes > 0) && (
+          {!isInactive && (weeklyProgress.hasTarget || weeklyProgress.weeklyTotalAportes > 0 || weeklyHistory.length > 0) && (
             <div
-              className={`mt-2 p-2 rounded-xl border space-y-1 text-[10px] ${
+              className={`mt-2 p-2.5 rounded-xl border space-y-1.5 text-[10px] ${
                 weeklyProgress.isWeeklyGoalReached
                   ? 'bg-emerald-500/[0.07] border-emerald-500/25'
                   : 'bg-muted/25 border-border/60'
               }`}
-              title={`Semana ${weeklyProgress.weekRangeLabel} • Regra: ${formatCurrency(weeklyProgress.weeklyRuleAportes)} • Manual: ${formatCurrency(weeklyProgress.weeklyManualAportes)}`}
             >
               {weeklyProgress.hasTarget ? (
                 <>
@@ -507,8 +694,8 @@ export function ReserveCard({
                     >
                       <CalendarDays className="w-3 h-3 text-indigo-500 shrink-0" />
                       <span className="truncate">Meta Semanal</span>
-                      <span className="px-1 py-0.2 rounded bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20 text-[8.5px] font-extrabold shrink-0">
-                        {weeklyProgress.sourceLabel}
+                      <span className="text-[9px] font-bold text-indigo-600 dark:text-indigo-400 shrink-0">
+                        · {weeklyProgress.sourceLabel}
                       </span>
                     </button>
                     <div className="flex items-center gap-1 font-mono shrink-0">
@@ -530,23 +717,58 @@ export function ReserveCard({
                     </div>
                   </div>
 
-                  <div className="w-full bg-muted/70 h-1 rounded-full overflow-hidden">
-                    <div
-                      className={`h-full rounded-full transition-all duration-500 ${
-                        weeklyProgress.isWeeklyGoalReached
-                          ? 'bg-emerald-500'
-                          : 'bg-gradient-to-r from-indigo-500 to-violet-500'
-                      }`}
-                      style={{ width: `${weeklyProgress.weeklyProgressPct}%` }}
-                    />
+                  {/* Barra dupla: Sugestão (índigo) + Manual (verde-azulado) */}
+                  {(() => {
+                    const rulePct =
+                      weeklyProgress.weeklyTarget > 0
+                        ? Math.min(100, Math.round((weeklyProgress.weeklyRuleAportes / weeklyProgress.weeklyTarget) * 100))
+                        : 0;
+                    const manualPct =
+                      weeklyProgress.includeManual && weeklyProgress.weeklyTarget > 0
+                        ? Math.min(100 - rulePct, Math.round((weeklyProgress.weeklyManualAportes / weeklyProgress.weeklyTarget) * 100))
+                        : 0;
+                    return (
+                      <div className="w-full bg-muted/70 h-1.5 rounded-full overflow-hidden flex">
+                        {rulePct > 0 && (
+                          <div
+                            className="h-full bg-indigo-500 transition-all duration-500"
+                            style={{ width: `${rulePct}%` }}
+                          />
+                        )}
+                        {manualPct > 0 && (
+                          <div
+                            className="h-full bg-teal-500 transition-all duration-500"
+                            style={{ width: `${manualPct}%` }}
+                          />
+                        )}
+                      </div>
+                    );
+                  })()}
+
+                  {/* Detalhe separado na semana: Sugestão vs Manual */}
+                  <div className="flex flex-wrap items-center justify-between gap-1 text-[9.5px] text-muted-foreground font-mono">
+                    <span>
+                      Sugestão:{' '}
+                      <strong className="text-indigo-600 dark:text-indigo-400">
+                        {hideValues ? '••' : formatCurrency(weeklyProgress.weeklyRuleAportes)}
+                      </strong>{' '}
+                      ({weeklyProgress.weeklyRuleAportesCount}x)
+                    </span>
+                    <span>
+                      Manual:{' '}
+                      <strong className="text-teal-600 dark:text-teal-400">
+                        {hideValues ? '••' : formatCurrency(weeklyProgress.weeklyManualAportes)}
+                      </strong>{' '}
+                      ({weeklyProgress.weeklyManualAportesCount}x)
+                      {!weeklyProgress.includeManual && (
+                        <span className="font-sans text-[8.5px] opacity-75"> (fora da meta)</span>
+                      )}
+                    </span>
                   </div>
 
                   <div className="flex items-center justify-between gap-2 text-[9.5px] text-muted-foreground">
-                    <span className="truncate">
-                      Semana {weeklyProgress.weekRangeLabel}
-                      {!weeklyProgress.includeManual && weeklyProgress.weeklyManualAportes > 0 && !hideValues
-                        ? ` (+${formatCurrency(weeklyProgress.weeklyManualAportes)} manual)`
-                        : ''}
+                    <span className="truncate font-mono">
+                      {weeklyProgress.weekRangeLabel}
                     </span>
                     {weeklyProgress.isWeeklyGoalReached ? (
                       <span className="font-black text-emerald-600 dark:text-emerald-400 shrink-0">
@@ -572,25 +794,104 @@ export function ReserveCard({
                   </div>
                 </>
               ) : (
-                <div className="flex items-center justify-between gap-2">
-                  <span className="inline-flex items-center gap-1 text-muted-foreground font-semibold truncate">
-                    <CalendarDays className="w-3 h-3 text-indigo-500 shrink-0" />
-                    <span>Aportado na semana ({weeklyProgress.weekRangeLabel}):</span>
-                  </span>
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    <span className="font-mono font-black text-foreground">
-                      {hideValues ? 'R$ •••' : formatCurrency(weeklyProgress.weeklyTotalAportes)}
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1 text-muted-foreground font-semibold truncate">
+                      <CalendarDays className="w-3 h-3 text-indigo-500 shrink-0" />
+                      <span>Semana ({weeklyProgress.weekRangeLabel}):</span>
                     </span>
-                    {onConfigureWeeklyGoal && (
-                      <button
-                        type="button"
-                        onClick={() => onConfigureWeeklyGoal(reserve)}
-                        className="text-[9px] font-bold text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer"
-                      >
-                        Definir meta
-                      </button>
-                    )}
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <span className="font-mono font-black text-foreground">
+                        {hideValues ? 'R$ •••' : formatCurrency(weeklyProgress.weeklyTotalAportes)}
+                      </span>
+                      {onConfigureWeeklyGoal && (
+                        <button
+                          type="button"
+                          onClick={() => onConfigureWeeklyGoal(reserve)}
+                          className="text-[9px] font-bold text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer"
+                        >
+                          Definir meta
+                        </button>
+                      )}
+                    </div>
                   </div>
+                  {weeklyProgress.weeklyTotalAportes > 0 && (
+                    <div className="flex items-center justify-between text-[9.5px] text-muted-foreground font-mono">
+                      <span>
+                        Sugestão: <strong className="text-indigo-500">{hideValues ? '••' : formatCurrency(weeklyProgress.weeklyRuleAportes)}</strong>
+                      </span>
+                      <span>
+                        Manual: <strong className="text-teal-500">{hideValues ? '••' : formatCurrency(weeklyProgress.weeklyManualAportes)}</strong>
+                      </span>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Histórico de Metas Anteriores da Reserva */}
+              {weeklyHistory.length > 0 && (
+                <div className="pt-1 border-t border-border/40 space-y-1">
+                  <button
+                    type="button"
+                    onClick={() => setShowWeeklyHistory(prev => !prev)}
+                    className="w-full flex items-center justify-between text-[9.5px] font-bold text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+                  >
+                    <span className="inline-flex items-center gap-1">
+                      <HistIcon className="w-3 h-3 text-indigo-500" />
+                      <span>
+                        Metas anteriores
+                        {evaluatedWeeklyHistory.length > 0
+                          ? ` (${hitWeeklyHistoryCount}/${evaluatedWeeklyHistory.length} batidas)`
+                          : ''}
+                      </span>
+                    </span>
+                    {showWeeklyHistory ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
+                  </button>
+
+                  {showWeeklyHistory && (
+                    <div className="space-y-1 pt-1">
+                      {weeklyHistory.map(w => (
+                        <div
+                          key={w.weekStartStr}
+                          className="px-2 py-1.5 rounded-lg bg-background/60 border border-border/40 space-y-0.5 text-[9.5px]"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-bold text-foreground truncate">
+                              {w.relativeLabel}{' '}
+                              <span className="font-mono font-normal text-muted-foreground">({w.weekRangeLabel})</span>
+                            </span>
+                            {w.hasTarget ? (
+                              w.isWeeklyGoalReached ? (
+                                <span className="inline-flex items-center gap-0.5 font-extrabold text-emerald-600 dark:text-emerald-400 shrink-0">
+                                  <CheckCircle2 className="w-3 h-3" />
+                                  Batida ({w.weeklyProgressPct}%)
+                                </span>
+                              ) : (
+                                <span className="inline-flex items-center gap-0.5 font-extrabold text-rose-500 shrink-0">
+                                  <XCircle className="w-3 h-3" />
+                                  {w.weeklyProgressPct}% · faltou {hideValues ? '••' : formatCurrency(w.weeklyRemaining)}
+                                </span>
+                              )
+                            ) : (
+                              <span className="text-muted-foreground shrink-0">Sem meta</span>
+                            )}
+                          </div>
+                          <div className="flex flex-wrap items-center justify-between gap-x-2 font-mono text-[9px] text-muted-foreground">
+                            {w.hasTarget && (
+                              <span>
+                                Meta: <strong className="text-foreground">{hideValues ? '••' : formatCurrency(w.weeklyTarget)}</strong>
+                              </span>
+                            )}
+                            <span>
+                              Sug: <strong className="text-indigo-500">{hideValues ? '••' : formatCurrency(w.weeklyRuleAportes)}</strong>
+                              {' · '}
+                              Man: <strong className="text-teal-500">{hideValues ? '••' : formatCurrency(w.weeklyManualAportes)}</strong>
+                            </span>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
               )}
             </div>
