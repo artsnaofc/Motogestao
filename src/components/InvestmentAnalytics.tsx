@@ -557,37 +557,37 @@ export function InvestmentAnalytics({
   const hasUnsavedChanges = false;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 w-full min-w-0">
       {/* 1. TOP CARDS (IF NOT HIDDEN) */}
       {!hideTopCards && (
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-3.5">
-          <div className="p-4 rounded-2xl bg-card border border-border/50 flex flex-col justify-between shadow-2xs">
-            <div className="flex items-center justify-between">
-              <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-2.5 sm:gap-3.5">
+          <div className="p-3 sm:p-4 rounded-2xl bg-card border border-border/50 flex flex-col justify-between shadow-2xs min-w-0 overflow-hidden">
+            <div className="flex items-center justify-between gap-1.5">
+              <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider truncate">
                 Patrimônio em Ativos
               </span>
-              <Wallet className="w-4 h-4 text-primary" />
+              <Wallet className="w-4 h-4 text-primary shrink-0" />
             </div>
-            <div className="mt-2">
-              <p className="text-xl font-black tracking-tight text-foreground">
+            <div className="mt-2 min-w-0">
+              <p className="text-base sm:text-xl font-black font-mono tabular-nums tracking-tight text-foreground truncate">
                 {formatCurrency(analyticsData.totalCurrentPortfolio)}
               </p>
-              <p className="text-[10px] text-muted-foreground font-medium mt-0.5">
+              <p className="text-[10px] text-muted-foreground font-medium mt-0.5 truncate">
                 {analyticsData.activePositions.length} ativos em custódia
               </p>
             </div>
           </div>
 
-          <div className="p-4 rounded-2xl bg-sky-500/[0.04] border border-sky-500/20 flex flex-col justify-between shadow-2xs">
-            <div className="flex items-center justify-between">
-              <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">
+          <div className="p-3 sm:p-4 rounded-2xl bg-sky-500/[0.04] border border-sky-500/20 flex flex-col justify-between shadow-2xs min-w-0 overflow-hidden">
+            <div className="flex items-center justify-between gap-1.5">
+              <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider truncate">
                 Ganho de Capital
               </span>
-              <TrendingUp className="w-4 h-4 text-sky-500" />
+              <TrendingUp className="w-4 h-4 text-sky-500 shrink-0" />
             </div>
-            <div className="mt-2">
+            <div className="mt-2 min-w-0">
               <p
-                className={`text-xl font-black tracking-tight ${
+                className={`text-base sm:text-xl font-black font-mono tabular-nums tracking-tight truncate ${
                   analyticsData.capitalGain >= 0
                     ? 'text-sky-600 dark:text-sky-400'
                     : 'text-rose-500'
@@ -595,45 +595,45 @@ export function InvestmentAnalytics({
               >
                 {formatCurrency(analyticsData.capitalGain)}
               </p>
-              <p className="text-[10px] text-muted-foreground font-medium mt-0.5">
+              <p className="text-[10px] text-muted-foreground font-medium mt-0.5 truncate font-mono tabular-nums">
                 {formatPercent(analyticsData.capitalGainPercent)} sobre aportes
               </p>
             </div>
           </div>
 
-          <div className="p-4 rounded-2xl bg-amber-500/[0.04] border border-amber-500/20 flex flex-col justify-between shadow-2xs">
-            <div className="flex items-center justify-between">
-              <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">
+          <div className="p-3 sm:p-4 rounded-2xl bg-amber-500/[0.04] border border-amber-500/20 flex flex-col justify-between shadow-2xs min-w-0 overflow-hidden">
+            <div className="flex items-center justify-between gap-1.5">
+              <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider truncate">
                 Yield on Cost (YoC)
               </span>
-              <DollarSign className="w-4 h-4 text-amber-500" />
+              <DollarSign className="w-4 h-4 text-amber-500 shrink-0" />
             </div>
-            <div className="mt-2">
-              <p className="text-xl font-black tracking-tight text-amber-600 dark:text-amber-400">
+            <div className="mt-2 min-w-0">
+              <p className="text-base sm:text-xl font-black font-mono tabular-nums tracking-tight text-amber-600 dark:text-amber-400 truncate">
                 {formatPercent(analyticsData.yieldOnCost)}
               </p>
-              <p className="text-[10px] text-muted-foreground font-medium mt-0.5">
+              <p className="text-[10px] text-muted-foreground font-medium mt-0.5 truncate">
                 {formatCurrency(analyticsData.totalDividendsConsidered)} em proventos
               </p>
             </div>
           </div>
 
-          <div className="p-4 rounded-2xl border border-border/50 bg-card shadow-xs flex flex-col justify-between">
-            <div className="flex items-center justify-between">
-              <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">
+          <div className="p-3 sm:p-4 rounded-2xl border border-border/50 bg-card shadow-xs flex flex-col justify-between min-w-0 overflow-hidden">
+            <div className="flex items-center justify-between gap-1.5">
+              <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider truncate">
                 Retorno Total
               </span>
-              <Award className="w-4 h-4 text-emerald-500" />
+              <Award className="w-4 h-4 text-emerald-500 shrink-0" />
             </div>
-            <div className="mt-2">
+            <div className="mt-2 min-w-0">
               <p
-                className={`text-xl font-black tracking-tight ${
+                className={`text-base sm:text-xl font-black font-mono tabular-nums tracking-tight truncate ${
                   analyticsData.totalReturnR$ >= 0 ? 'text-emerald-500' : 'text-rose-500'
                 }`}
               >
                 {formatCurrency(analyticsData.totalReturnR$)}
               </p>
-              <p className="text-[10px] font-bold text-emerald-600 dark:text-emerald-400 mt-0.5">
+              <p className="text-[10px] font-bold font-mono tabular-nums text-emerald-600 dark:text-emerald-400 mt-0.5 truncate">
                 Rentabilidade: {formatPercent(analyticsData.totalReturnPercent)}
               </p>
             </div>
@@ -643,15 +643,15 @@ export function InvestmentAnalytics({
 
       {/* PROVISIONED DIVIDENDS BANNER */}
       {!hideTopCards && analyticsData.totalDividendsProvisioned > 0 && (
-        <div className="p-3.5 rounded-2xl border border-border/50 bg-card shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex items-center gap-2">
-            <div className="p-2 rounded-xl bg-amber-500/10 text-amber-500">
+        <div className="p-3.5 rounded-2xl border border-border/50 bg-card shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-3 min-w-0">
+          <div className="flex items-center gap-2 min-w-0">
+            <div className="p-2 rounded-xl bg-amber-500/10 text-amber-500 shrink-0">
               <Clock className="w-4 h-4" />
             </div>
-            <div>
+            <div className="min-w-0">
               <p className="text-xs font-bold text-foreground">
                 Provisionados (Anunciados Reais):{' '}
-                <strong className="text-amber-500">
+                <strong className="text-amber-500 font-mono tabular-nums">
                   {formatCurrency(analyticsData.totalDividendsProvisioned)}
                 </strong>
               </p>
@@ -663,31 +663,31 @@ export function InvestmentAnalytics({
             </div>
           </div>
 
-          <div className="flex items-center p-1 bg-muted/50 rounded-xl border border-border/50 self-start sm:self-auto">
+          <div className="grid grid-cols-2 sm:flex items-center p-1 bg-muted/50 rounded-xl border border-border/50 w-full sm:w-auto min-w-0 gap-1">
             <button
               type="button"
               onClick={() => handleToggleProvisioned(false)}
-              className={`px-3 py-1.5 text-xs font-bold rounded-lg transition-all flex items-center gap-1.5 cursor-pointer ${
+              className={`min-w-0 px-2.5 sm:px-3 py-1.5 text-[11px] sm:text-xs font-bold rounded-lg transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
                 !isProvisionedIncluded
                   ? 'bg-card text-emerald-600 dark:text-emerald-400 shadow-xs border border-border/60 font-black'
                   : 'text-muted-foreground hover:text-foreground'
               }`}
             >
-              <CheckCircle2 className="w-3.5 h-3.5" />
-              <span>Apenas Recebidos</span>
+              <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">Apenas Recebidos</span>
             </button>
 
             <button
               type="button"
               onClick={() => handleToggleProvisioned(true)}
-              className={`px-3 py-1.5 text-xs font-bold rounded-lg transition-all flex items-center gap-1.5 cursor-pointer ${
+              className={`min-w-0 px-2.5 sm:px-3 py-1.5 text-[11px] sm:text-xs font-bold rounded-lg transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
                 isProvisionedIncluded
                   ? 'bg-card text-amber-500 shadow-xs border border-border/60 font-black'
                   : 'text-muted-foreground hover:text-foreground'
               }`}
             >
-              <Clock className="w-3.5 h-3.5" />
-              <span>Incluir Provisionados</span>
+              <Clock className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">Incluir Provisionados</span>
             </button>
           </div>
         </div>
@@ -695,41 +695,41 @@ export function InvestmentAnalytics({
 
       {/* 2. SUB-TAB BUTTONS */}
       {!hideSubTabButtons && (
-        <div className="flex p-1.5 bg-muted/40 rounded-2xl border border-border/40 w-full overflow-x-auto scrollbar-none gap-1">
+        <div className="grid grid-cols-3 sm:flex p-1.5 bg-muted/40 rounded-2xl border border-border/40 w-full min-w-0 gap-1">
           <button
             onClick={() => handleSubTabChange('geral')}
-            className={`flex-1 min-w-[120px] px-3.5 py-2 text-xs font-bold rounded-xl transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+            className={`min-w-0 sm:flex-1 px-2 sm:px-3.5 py-2 text-[11px] sm:text-xs font-bold rounded-xl transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
               activeSubTab === 'geral'
                 ? 'bg-card text-foreground shadow-xs border border-border/50'
                 : 'text-muted-foreground hover:text-foreground'
             }`}
           >
-            <Sparkles className="w-3.5 h-3.5 text-primary" />
-            Geral & Visão
+            <Sparkles className="w-3.5 h-3.5 text-primary shrink-0" />
+            <span className="truncate">Geral & Visão</span>
           </button>
 
           <button
             onClick={() => handleSubTabChange('alocacao')}
-            className={`flex-1 min-w-[120px] px-3.5 py-2 text-xs font-bold rounded-xl transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+            className={`min-w-0 sm:flex-1 px-2 sm:px-3.5 py-2 text-[11px] sm:text-xs font-bold rounded-xl transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
               activeSubTab === 'alocacao'
                 ? 'bg-card text-foreground shadow-xs border border-border/50'
                 : 'text-muted-foreground hover:text-foreground'
             }`}
           >
-            <PieIcon className="w-3.5 h-3.5 text-indigo-500" />
-            Alocação
+            <PieIcon className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
+            <span className="truncate">Alocação</span>
           </button>
 
           <button
             onClick={() => handleSubTabChange('preco_teto')}
-            className={`flex-1 min-w-[120px] px-3.5 py-2 text-xs font-bold rounded-xl transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+            className={`min-w-0 sm:flex-1 px-2 sm:px-3.5 py-2 text-[11px] sm:text-xs font-bold rounded-xl transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
               activeSubTab === 'preco_teto'
                 ? 'bg-card text-foreground shadow-xs border border-border/50'
                 : 'text-muted-foreground hover:text-foreground'
             }`}
           >
-            <Calculator className="w-3.5 h-3.5 text-amber-500" />
-            Preço Teto & Valuation
+            <Calculator className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+            <span className="truncate">Preço Teto</span>
           </button>
         </div>
       )}

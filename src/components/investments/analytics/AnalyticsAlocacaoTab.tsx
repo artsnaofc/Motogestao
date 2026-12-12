@@ -35,35 +35,35 @@ export function AnalyticsAlocacaoTab({
   onOpenEditMetadata,
 }: AnalyticsAlocacaoTabProps) {
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 w-full min-w-0">
       {/* TOP KPI SUMMARY BAR */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-4">
         {/* CARD 1: TOTAL ALOCADO */}
-        <div className="p-4 rounded-3xl border border-border/50 bg-card shadow-xs flex items-center gap-3.5">
-          <div className="p-3 rounded-2xl bg-primary/10 text-primary">
-            <Wallet className="w-5 h-5" />
+        <div className="p-3 sm:p-4 rounded-2xl sm:rounded-3xl border border-border/50 bg-card shadow-xs flex items-center gap-2.5 sm:gap-3.5 min-w-0 overflow-hidden">
+          <div className="p-2 sm:p-3 rounded-xl sm:rounded-2xl bg-primary/10 text-primary shrink-0">
+            <Wallet className="w-4 h-4 sm:w-5 sm:h-5" />
           </div>
           <div className="min-w-0">
-            <p className="text-[10px] font-black uppercase tracking-wider text-muted-foreground">
+            <p className="text-[10px] font-black uppercase tracking-wider text-muted-foreground truncate">
               Patrimônio Alocado
             </p>
-            <p className="text-base font-black text-foreground truncate">
+            <p className="text-sm sm:text-base font-black font-mono tabular-nums text-foreground truncate">
               {hideValues ? '••••••' : formatCurrency(allocationData.totalPortfolio)}
             </p>
-            <p className="text-[10px] text-muted-foreground font-semibold">
+            <p className="text-[10px] text-muted-foreground font-semibold truncate">
               {allocationData.activePositionsCount} posições ativas
             </p>
           </div>
         </div>
 
         {/* CARD 2: DIVERSIFICAÇÃO */}
-        <div className="p-4 rounded-3xl border border-border/50 bg-card shadow-xs flex items-center gap-3.5">
-          <div className="p-3 rounded-2xl bg-emerald-500/10 text-emerald-500">
-            <ShieldCheck className="w-5 h-5" />
+        <div className="p-3 sm:p-4 rounded-2xl sm:rounded-3xl border border-border/50 bg-card shadow-xs flex items-center gap-2.5 sm:gap-3.5 min-w-0 overflow-hidden">
+          <div className="p-2 sm:p-3 rounded-xl sm:rounded-2xl bg-emerald-500/10 text-emerald-500 shrink-0">
+            <ShieldCheck className="w-4 h-4 sm:w-5 sm:h-5" />
           </div>
           <div className="min-w-0">
-            <p className="text-[10px] font-black uppercase tracking-wider text-muted-foreground">
-              Índice HHI / Diversificação
+            <p className="text-[10px] font-black uppercase tracking-wider text-muted-foreground truncate">
+              Índice HHI
             </p>
             <div className="flex items-center gap-2 mt-0.5">
               <span
@@ -72,53 +72,53 @@ export function AnalyticsAlocacaoTab({
                 {allocationData.diversificationGrade}
               </span>
             </div>
-            <p className="text-[10px] text-muted-foreground font-semibold mt-1">
-              Índice HHI: <strong className="text-foreground">{allocationData.hhiScore}</strong> pts
+            <p className="text-[10px] text-muted-foreground font-semibold mt-1 truncate font-mono tabular-nums">
+              HHI: <strong className="text-foreground">{allocationData.hhiScore}</strong> pts
             </p>
           </div>
         </div>
 
         {/* CARD 3: MAIOR ATIVO */}
-        <div className="p-4 rounded-3xl border border-border/50 bg-card shadow-xs flex items-center gap-3.5">
-          <div className="p-3 rounded-2xl bg-amber-500/10 text-amber-500">
-            <Target className="w-5 h-5" />
+        <div className="p-3 sm:p-4 rounded-2xl sm:rounded-3xl border border-border/50 bg-card shadow-xs flex items-center gap-2.5 sm:gap-3.5 min-w-0 overflow-hidden">
+          <div className="p-2 sm:p-3 rounded-xl sm:rounded-2xl bg-amber-500/10 text-amber-500 shrink-0">
+            <Target className="w-4 h-4 sm:w-5 sm:h-5" />
           </div>
           <div className="min-w-0">
-            <p className="text-[10px] font-black uppercase tracking-wider text-muted-foreground">
+            <p className="text-[10px] font-black uppercase tracking-wider text-muted-foreground truncate">
               Maior Posição
             </p>
-            <p className="text-sm font-black text-foreground truncate">
+            <p className="text-xs sm:text-sm font-black text-foreground truncate">
               {allocationData.topAsset ? allocationData.topAsset.ticker : 'N/A'}
               {allocationData.topAsset && (
-                <span className="text-xs font-bold text-muted-foreground ml-1.5">
+                <span className="text-[11px] font-bold font-mono tabular-nums text-muted-foreground ml-1">
                   ({allocationData.topAsset.percent.toFixed(1)}%)
                 </span>
               )}
             </p>
-            <p className="text-[10px] text-muted-foreground font-semibold truncate">
+            <p className="text-[10px] text-muted-foreground font-semibold font-mono tabular-nums truncate">
               {allocationData.topAsset ? formatCurrency(allocationData.topAsset.currentValue) : '-'}
             </p>
           </div>
         </div>
 
         {/* CARD 4: MAIOR SETOR */}
-        <div className="p-4 rounded-3xl border border-border/50 bg-card shadow-xs flex items-center gap-3.5">
-          <div className="p-3 rounded-2xl bg-indigo-500/10 text-indigo-500">
-            <Building2 className="w-5 h-5" />
+        <div className="p-3 sm:p-4 rounded-2xl sm:rounded-3xl border border-border/50 bg-card shadow-xs flex items-center gap-2.5 sm:gap-3.5 min-w-0 overflow-hidden">
+          <div className="p-2 sm:p-3 rounded-xl sm:rounded-2xl bg-indigo-500/10 text-indigo-500 shrink-0">
+            <Building2 className="w-4 h-4 sm:w-5 sm:h-5" />
           </div>
           <div className="min-w-0">
-            <p className="text-[10px] font-black uppercase tracking-wider text-muted-foreground">
-              Maior Setor / Segmento
+            <p className="text-[10px] font-black uppercase tracking-wider text-muted-foreground truncate">
+              Maior Setor
             </p>
             <p
-              className="text-sm font-black text-foreground truncate"
+              className="text-xs sm:text-sm font-black text-foreground truncate"
               title={allocationData.topSector?.name}
             >
               {allocationData.topSector ? allocationData.topSector.name : 'N/A'}
             </p>
-            <p className="text-[10px] text-muted-foreground font-semibold">
+            <p className="text-[10px] text-muted-foreground font-semibold truncate font-mono tabular-nums">
               {allocationData.topSector
-                ? `${allocationData.topSector.percent.toFixed(1)}% da carteira (${
+                ? `${allocationData.topSector.percent.toFixed(1)}% (${
                     allocationData.topSector.count
                   } ativos)`
                 : '-'}
@@ -148,70 +148,70 @@ export function AnalyticsAlocacaoTab({
       )}
 
       {/* NAVIGATION SUB-TABS FOR ALLOCATION */}
-      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 bg-muted/30 p-1.5 rounded-2xl border border-border/40">
-        <div className="flex items-center gap-1 overflow-x-auto pb-1 sm:pb-0">
+      <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-2.5 bg-muted/30 p-1.5 rounded-2xl border border-border/40 min-w-0">
+        <div className="grid grid-cols-2 sm:flex items-center gap-1 w-full lg:w-auto min-w-0">
           <button
             type="button"
             onClick={() => setAllocationViewMode('charts')}
-            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${
+            className={`min-w-0 px-2.5 sm:px-3 py-1.5 rounded-xl text-[11px] sm:text-xs font-bold transition-all flex items-center justify-center sm:justify-start gap-1.5 cursor-pointer ${
               allocationViewMode === 'charts'
                 ? 'bg-card text-foreground shadow-xs border border-border/50'
                 : 'text-muted-foreground hover:text-foreground'
             }`}
           >
-            <PieIcon className="w-3.5 h-3.5 text-primary" />
-            Gráficos Donut
+            <PieIcon className="w-3.5 h-3.5 text-primary shrink-0" />
+            <span className="truncate">Gráficos Donut</span>
           </button>
 
           <button
             type="button"
             onClick={() => setAllocationViewMode('sectors')}
-            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${
+            className={`min-w-0 px-2.5 sm:px-3 py-1.5 rounded-xl text-[11px] sm:text-xs font-bold transition-all flex items-center justify-center sm:justify-start gap-1.5 cursor-pointer ${
               allocationViewMode === 'sectors'
                 ? 'bg-card text-foreground shadow-xs border border-border/50'
                 : 'text-muted-foreground hover:text-foreground'
             }`}
           >
-            <Building2 className="w-3.5 h-3.5 text-emerald-500" />
-            Setores & Segmentos ({allocationData.bySector.length})
+            <Building2 className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+            <span className="truncate">Setores ({allocationData.bySector.length})</span>
           </button>
 
           <button
             type="button"
             onClick={() => setAllocationViewMode('risk')}
-            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${
+            className={`min-w-0 px-2.5 sm:px-3 py-1.5 rounded-xl text-[11px] sm:text-xs font-bold transition-all flex items-center justify-center sm:justify-start gap-1.5 cursor-pointer ${
               allocationViewMode === 'risk'
                 ? 'bg-card text-foreground shadow-xs border border-border/50'
                 : 'text-muted-foreground hover:text-foreground'
             }`}
           >
-            <Target className="w-3.5 h-3.5 text-amber-500" />
-            Concentração & Risco
+            <Target className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+            <span className="truncate">Concentração & Risco</span>
           </button>
 
           <button
             type="button"
             onClick={() => setAllocationViewMode('table')}
-            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${
+            className={`min-w-0 px-2.5 sm:px-3 py-1.5 rounded-xl text-[11px] sm:text-xs font-bold transition-all flex items-center justify-center sm:justify-start gap-1.5 cursor-pointer ${
               allocationViewMode === 'table'
                 ? 'bg-card text-foreground shadow-xs border border-border/50'
                 : 'text-muted-foreground hover:text-foreground'
             }`}
           >
-            <Layers className="w-3.5 h-3.5 text-indigo-500" />
-            Tabela de Posições ({allocationData.sortedPositions.length})
+            <Layers className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
+            <span className="truncate">Posições ({allocationData.sortedPositions.length})</span>
           </button>
         </div>
 
         {allocationViewMode === 'table' && (
-          <div className="relative min-w-[180px]">
-            <Search className="w-3.5 h-3.5 text-muted-foreground absolute left-3 top-2.5" />
+          <div className="relative w-full lg:w-52 min-w-0">
+            <Search className="w-3.5 h-3.5 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               value={allocationSearch}
               onChange={(e) => setAllocationSearch(e.target.value)}
               placeholder="Buscar ticker ou setor..."
-              className="w-full bg-card border border-border/50 rounded-xl pl-8 pr-3 py-1 text-xs font-medium focus:outline-none focus:ring-2 focus:ring-primary/20"
+              className="w-full h-9 sm:h-8 bg-card border border-border/50 rounded-xl pl-8 pr-3 text-xs font-medium focus:outline-none focus:ring-2 focus:ring-primary/20"
             />
           </div>
         )}
@@ -219,9 +219,9 @@ export function AnalyticsAlocacaoTab({
 
       {/* VIEW 1: CHARTS */}
       {allocationViewMode === 'charts' && (
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-6">
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4 sm:gap-6">
           {/* DONUT 1: CATEGORY */}
-          <div className="p-5 rounded-3xl border border-border/50 bg-card shadow-xs space-y-4 flex flex-col justify-between">
+          <div className="p-3.5 sm:p-5 rounded-3xl border border-border/50 bg-card shadow-xs space-y-4 flex flex-col justify-between min-w-0 overflow-hidden">
             <div>
               <h3 className="text-sm font-bold tracking-tight flex items-center gap-2">
                 <PieIcon className="w-4 h-4 text-primary" />
@@ -267,17 +267,17 @@ export function AnalyticsAlocacaoTab({
                   {allocationData.byCategory.map((c: any) => (
                     <div
                       key={c.name}
-                      className="flex items-center justify-between text-xs py-0.5"
+                      className="flex items-center justify-between text-xs py-0.5 gap-2 min-w-0"
                     >
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-2 min-w-0 flex-1">
                         <span
                           className="w-2.5 h-2.5 rounded-full shrink-0"
                           style={{ backgroundColor: c.color }}
                         />
-                        <span className="font-semibold text-foreground">{c.name}</span>
-                        <span className="text-[10px] text-muted-foreground">({c.count})</span>
+                        <span className="font-semibold text-foreground truncate">{c.name}</span>
+                        <span className="text-[10px] text-muted-foreground shrink-0">({c.count})</span>
                       </div>
-                      <div className="text-right flex items-center gap-2">
+                      <div className="text-right flex items-center gap-2 shrink-0 font-mono tabular-nums">
                         <span className="text-muted-foreground font-medium text-[11px]">
                           {formatCurrency(c.value)}
                         </span>
@@ -297,10 +297,10 @@ export function AnalyticsAlocacaoTab({
           </div>
 
           {/* DONUT 2: SECTOR */}
-          <div className="p-5 rounded-3xl border border-border/50 bg-card shadow-xs space-y-4 flex flex-col justify-between">
+          <div className="p-3.5 sm:p-5 rounded-3xl border border-border/50 bg-card shadow-xs space-y-4 flex flex-col justify-between min-w-0 overflow-hidden">
             <div>
               <h3 className="text-sm font-bold tracking-tight flex items-center gap-2">
-                <Building2 className="w-4 h-4 text-emerald-500" />
+                <Building2 className="w-4 h-4 text-emerald-500 shrink-0" />
                 Setores B3 / Segmentos
               </h3>
               <p className="text-xs text-muted-foreground">
@@ -343,10 +343,10 @@ export function AnalyticsAlocacaoTab({
                   {allocationData.bySector.map((c: any) => (
                     <div
                       key={c.name}
-                      className="flex items-center justify-between text-xs py-0.5"
+                      className="flex items-center justify-between text-xs py-0.5 gap-2 min-w-0"
                     >
                       <div
-                        className="flex items-center gap-2 truncate max-w-[130px]"
+                        className="flex items-center gap-2 min-w-0 flex-1"
                         title={c.name}
                       >
                         <span
@@ -355,7 +355,7 @@ export function AnalyticsAlocacaoTab({
                         />
                         <span className="font-semibold text-foreground truncate">{c.name}</span>
                       </div>
-                      <div className="text-right flex items-center gap-2 shrink-0">
+                      <div className="text-right flex items-center gap-2 shrink-0 font-mono tabular-nums">
                         <span className="text-muted-foreground font-medium text-[11px]">
                           {formatCurrency(c.value)}
                         </span>
@@ -375,10 +375,10 @@ export function AnalyticsAlocacaoTab({
           </div>
 
           {/* DONUT 3: FII TYPE */}
-          <div className="p-5 rounded-3xl border border-border/50 bg-card shadow-xs space-y-4 flex flex-col justify-between">
+          <div className="p-3.5 sm:p-5 rounded-3xl border border-border/50 bg-card shadow-xs space-y-4 flex flex-col justify-between min-w-0 overflow-hidden">
             <div>
               <h3 className="text-sm font-bold tracking-tight flex items-center gap-2">
-                <PieIcon className="w-4 h-4 text-rose-500" />
+                <PieIcon className="w-4 h-4 text-rose-500 shrink-0" />
                 Segmentação por Tipo de FII
               </h3>
               <p className="text-xs text-muted-foreground">
@@ -421,17 +421,17 @@ export function AnalyticsAlocacaoTab({
                   {allocationData.byFiiType.map((c: any) => (
                     <div
                       key={c.name}
-                      className="flex items-center justify-between text-xs py-0.5"
+                      className="flex items-center justify-between text-xs py-0.5 gap-2 min-w-0"
                     >
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-2 min-w-0 flex-1">
                         <span
                           className="w-2.5 h-2.5 rounded-full shrink-0"
                           style={{ backgroundColor: c.color }}
                         />
-                        <span className="font-semibold text-foreground">{c.name}</span>
-                        <span className="text-[10px] text-muted-foreground">({c.count})</span>
+                        <span className="font-semibold text-foreground truncate">{c.name}</span>
+                        <span className="text-[10px] text-muted-foreground shrink-0">({c.count})</span>
                       </div>
-                      <div className="text-right flex items-center gap-2">
+                      <div className="text-right flex items-center gap-2 shrink-0 font-mono tabular-nums">
                         <span className="text-muted-foreground font-medium text-[11px]">
                           {formatCurrency(c.value)}
                         </span>
@@ -454,7 +454,7 @@ export function AnalyticsAlocacaoTab({
           </div>
 
           {/* PROGRESS BAR: TOP TICKERS */}
-          <div className="p-5 rounded-3xl border border-border/50 bg-card shadow-xs space-y-4 flex flex-col justify-between">
+          <div className="p-3.5 sm:p-5 rounded-3xl border border-border/50 bg-card shadow-xs space-y-4 flex flex-col justify-between min-w-0 overflow-hidden">
             <div>
               <h3 className="text-sm font-bold tracking-tight flex items-center gap-2">
                 <BarChart3 className="w-4 h-4 text-indigo-500" />
@@ -668,9 +668,9 @@ export function AnalyticsAlocacaoTab({
 
       {/* VIEW 4: DETAILED ALLOCATION TABLE */}
       {allocationViewMode === 'table' && (
-        <div className="p-5 rounded-3xl border border-border/50 bg-card shadow-xs space-y-4">
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs whitespace-nowrap">
+        <div className="p-3.5 sm:p-5 rounded-3xl border border-border/50 bg-card shadow-xs space-y-4 min-w-0 overflow-hidden">
+          <div className="w-full max-w-full overflow-x-auto">
+            <table className="w-full text-left text-xs whitespace-nowrap tabular-nums">
               <thead className="bg-muted/40 text-muted-foreground border-b border-border/50 font-semibold">
                 <tr>
                   <th className="px-3 py-2.5">Ativo</th>

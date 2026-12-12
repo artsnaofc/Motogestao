@@ -153,7 +153,22 @@ interface InvestmentModalsProps {
   isSaving: boolean;
   isLoadingQuote: boolean;
   handleSave: (e: React.FormEvent) => Promise<void>;
-  handleFetchQuoteForTicker: (tk: string, force?: boolean, typeOverride?: string) => Promise<void>;
+  handleFetchQuoteForTicker: (
+    tk: string,
+    force?: boolean,
+    typeOverride?: string,
+    silent?: boolean
+  ) => Promise<void>;
+  quoteAutoFillNotice?: {
+    ticker: string;
+    price: number;
+    source: 'live' | 'cache' | 'last_tx';
+  } | null;
+  applyAutoFillForTransactionTicker: (
+    targetTicker: string,
+    explicitType?: string,
+    options?: { repeatLastOp?: boolean }
+  ) => void;
   // Dividend Modal
   isDivModalOpen: boolean;
   setIsDivModalOpen: (open: boolean) => void;
@@ -171,7 +186,41 @@ interface InvestmentModalsProps {
   divDataEx: string;
   setDivDataEx: (d: string) => void;
   handleSaveDiv: (e: React.FormEvent) => Promise<void>;
-  divAutoFillNotice: any;
+  divAutoFillNotice: {
+    ticker: string;
+    unitAmount: number;
+    lastPaymentDate: string;
+    divType: DividendType;
+    sourceLabel?: string;
+    recentOptions?: Array<{
+      id: string;
+      divType: DividendType;
+      unitAmount: number;
+      dataCom?: string;
+      dataEx: string;
+    }>;
+  } | null;
+  applyAutoFillForDividendTicker: (
+    targetTicker: string,
+    options?: { keepRawInput?: boolean }
+  ) => void;
+  applyDividendRecordPattern: (
+    cleanTicker: string,
+    record: {
+      divType: DividendType;
+      unitAmount: number;
+      dataCom?: string;
+      dataEx: string;
+    },
+    recentOptions?: Array<{
+      id: string;
+      divType: DividendType;
+      unitAmount: number;
+      dataCom?: string;
+      dataEx: string;
+    }>,
+    sourceLabel?: string
+  ) => void;
   // Delete Transaction Modal
   isDeleteModalOpen: boolean;
   setIsDeleteModalOpen: (open: boolean) => void;
@@ -248,6 +297,8 @@ export function InvestmentModals({
   isLoadingQuote,
   handleSave,
   handleFetchQuoteForTicker,
+  quoteAutoFillNotice,
+  applyAutoFillForTransactionTicker,
   isDivModalOpen,
   setIsDivModalOpen,
   editDiv,
@@ -265,6 +316,8 @@ export function InvestmentModals({
   setDivDataEx,
   handleSaveDiv,
   divAutoFillNotice,
+  applyAutoFillForDividendTicker,
+  applyDividendRecordPattern,
   isDeleteModalOpen,
   setIsDeleteModalOpen,
   txToDelete,
@@ -309,6 +362,58 @@ export function InvestmentModals({
   handleOpenDelete,
 }: InvestmentModalsProps) {
   const hasManualTypeRef = useRef(false);
+  const quoteFetchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const divAutoFillTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const portfolioDividendChips = React.useMemo(() => {
+    const activeSet = new Set(positions.map((p) => p.ticker.toUpperCase()));
+    const combined = [
+      ...positions,
+      ...allPositions.filter((ap) => !activeSet.has(ap.ticker.toUpperCase())),
+    ];
+    return combined
+      .filter((p) => {
+        const hasDivs = dividends.some(
+          (d) => d.ticker.toUpperCase().trim() === p.ticker.toUpperCase().trim()
+        );
+        const isEquityOrFii = ['Ação', 'FII', 'ETF', 'BDR'].includes(p.type);
+        return hasDivs || isEquityOrFii;
+      })
+      .map((p) => {
+        const clean = p.ticker.toUpperCase().trim();
+        const latestDiv = dividends
+          .filter((d) => d.ticker.toUpperCase().trim() === clean && d.status !== 'cancelled')
+          .sort((a, b) => (b.data_ex || b.date || '').localeCompare(a.data_ex || a.date || ''))[0];
+        let unitAmount: number | null = null;
+        if (latestDiv) {
+          if (latestDiv.unit_amount && latestDiv.unit_amount > 0) {
+            unitAmount = latestDiv.unit_amount;
+          } else if (latestDiv.eligible_quantity && latestDiv.eligible_quantity > 0) {
+            unitAmount = latestDiv.amount / latestDiv.eligible_quantity;
+          } else if (p.totalQuantity > 0) {
+            unitAmount = latestDiv.amount / p.totalQuantity;
+          }
+        }
+        return {
+          ...p,
+          latestDiv,
+          unitAmount,
+        };
+      });
+  }, [positions, allPositions, dividends]);
+
+  const cleanTxTicker = ticker.toUpperCase().trim();
+  const lastTxForCurrentTicker = React.useMemo(() => {
+    if (!cleanTxTicker) return null;
+    return (
+      investmentTransactions
+        .filter((tx) => tx.ticker.toUpperCase().trim() === cleanTxTicker)
+        .sort((a, b) => {
+          if (a.date !== b.date) return b.date.localeCompare(a.date);
+          return (b.created_at || '').localeCompare(a.created_at || '');
+        })[0] || null
+    );
+  }, [investmentTransactions, cleanTxTicker]);
 
   return (
     <>
@@ -361,6 +466,73 @@ export function InvestmentModals({
                   </button>
                 </div>
               </div>
+
+              {/* QUICK BUY PORTFOLIO AUTO-FILL SELECTOR */}
+              {operation === 'buy' && !editItem && allPositions.length > 0 && (
+                <div className="space-y-2 sm:col-span-2 p-3 sm:p-3.5 rounded-2xl bg-emerald-500/5 border border-emerald-500/20 animate-in fade-in duration-200">
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <span className="text-xs font-black text-emerald-600 dark:text-emerald-400 flex items-center gap-1.5">
+                      <Zap className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+                      <span>Ativos da Carteira (Completar Dados)</span>
+                    </span>
+                    <span className="text-[10px] text-muted-foreground font-bold tabular-nums">
+                      {allPositions.length} {allPositions.length === 1 ? 'ativo' : 'ativos'}
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5 sm:gap-2 max-h-40 overflow-y-auto custom-scrollbar p-0.5">
+                    {[
+                      ...positions,
+                      ...allPositions.filter(
+                        (ap) => !positions.some((p) => p.ticker.toUpperCase() === ap.ticker.toUpperCase())
+                      ),
+                    ].map((p) => {
+                      const cleanP = p.ticker.toUpperCase();
+                      const isSelected = cleanTxTicker === cleanP;
+                      const liveOrAvgPrice =
+                        quotes[cleanP] && quotes[cleanP] > 0
+                          ? quotes[cleanP]
+                          : p.averagePrice;
+                      return (
+                        <button
+                          key={p.ticker}
+                          type="button"
+                          onClick={() => {
+                            hasManualTypeRef.current = true;
+                            applyAutoFillForTransactionTicker(p.ticker, p.type);
+                          }}
+                          className={`p-2 rounded-xl text-left border transition-all cursor-pointer flex flex-col justify-between min-w-0 ${
+                            isSelected
+                              ? 'bg-emerald-600 text-white border-emerald-600 shadow-md shadow-emerald-500/20'
+                              : 'bg-card hover:bg-emerald-500/10 hover:border-emerald-500/40 border-border/60'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-1 min-w-0">
+                            <span className="font-mono font-black text-xs truncate">{p.ticker}</span>
+                            <span
+                              className={`text-[9px] px-1 py-0.2 rounded font-extrabold shrink-0 ${
+                                isSelected
+                                  ? 'bg-white/20 text-white'
+                                  : 'bg-muted text-muted-foreground'
+                              }`}
+                            >
+                              {p.type}
+                            </span>
+                          </div>
+                          <div className="mt-1 flex items-baseline justify-between gap-1 text-[10px] tabular-nums">
+                            <span className={`truncate ${isSelected ? 'text-white/80' : 'text-muted-foreground'}`}>
+                              {p.totalQuantity > 0 ? `${p.totalQuantity} cotas` : 'Zerado'}
+                            </span>
+                            <span className={`font-bold font-mono shrink-0 ${isSelected ? 'text-white' : 'text-foreground'}`}>
+                              {liveOrAvgPrice > 0 ? formatCurrency(liveOrAvgPrice) : '-'}
+                            </span>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
 
               {/* QUICK SELL CUSTODY SELECTOR */}
               {operation === 'sell' && (
@@ -764,16 +936,22 @@ export function InvestmentModals({
                   value={ticker}
                   onChange={(e) => {
                     const newTk = e.target.value.toUpperCase();
+                    const cleanTk = newTk.trim();
                     setTicker(newTk);
                     let nextType = type;
                     if (
-                      newTk.trim().length >= 3 &&
+                      cleanTk.length >= 3 &&
                       type !== 'Tesouro Direto' &&
                       type !== 'Renda Fixa' &&
                       type !== 'Cripto'
                     ) {
-                      const detected = detectAssetClassFromTicker(newTk);
-                      if (!hasManualTypeRef.current || detected !== 'Ação') {
+                      const detected = detectAssetClassFromTicker(cleanTk);
+                      const knownPos = allPositions.find((p) => p.ticker.toUpperCase() === cleanTk);
+                      if (knownPos?.type) {
+                        nextType = knownPos.type;
+                        setType(knownPos.type);
+                        hasManualTypeRef.current = true;
+                      } else if (!hasManualTypeRef.current || detected !== 'Ação') {
                         nextType = detected;
                         setType(detected);
                       }
@@ -783,15 +961,29 @@ export function InvestmentModals({
                       nextType !== 'Renda Fixa' &&
                       nextType !== 'Cripto'
                     ) {
-                      const known = getAssetCnpj(newTk, settings);
+                      const known = getAssetCnpj(cleanTk, settings);
                       if (known) setFormCnpj(known);
                     }
-                    if (quotes[newTk] && quotes[newTk] > 0) {
-                      setPrice(quotes[newTk].toString().replace('.', ','));
-                    } else if (nextType === 'Cripto' && newTk.trim().length >= 2) {
-                      handleFetchQuoteForTicker(newTk, false, 'Cripto');
-                    } else if (newTk.trim().length >= 4 && isMarketQuotedAsset(nextType, newTk)) {
-                      handleFetchQuoteForTicker(newTk, false, nextType);
+
+                    if (quoteFetchTimerRef.current) {
+                      clearTimeout(quoteFetchTimerRef.current);
+                    }
+
+                    if (quotes[cleanTk] && quotes[cleanTk] > 0) {
+                      setPrice(quotes[cleanTk].toString().replace('.', ','));
+                      if (isMarketQuotedAsset(nextType, cleanTk)) {
+                        quoteFetchTimerRef.current = setTimeout(() => {
+                          handleFetchQuoteForTicker(cleanTk, true, nextType, true);
+                        }, 500);
+                      }
+                    } else if (nextType === 'Cripto' && cleanTk.length >= 2) {
+                      quoteFetchTimerRef.current = setTimeout(() => {
+                        handleFetchQuoteForTicker(cleanTk, false, 'Cripto', true);
+                      }, 450);
+                    } else if (cleanTk.length >= 4 && isMarketQuotedAsset(nextType, cleanTk)) {
+                      quoteFetchTimerRef.current = setTimeout(() => {
+                        handleFetchQuoteForTicker(cleanTk, false, nextType, true);
+                      }, 450);
                     }
                   }}
                   onBlur={async () => {
@@ -799,7 +991,7 @@ export function InvestmentModals({
                     if (!clean) return;
                     if (type === 'Cripto') {
                       if (!price || price === '0' || price === '0,00') {
-                        handleFetchQuoteForTicker(clean, true, 'Cripto');
+                        handleFetchQuoteForTicker(clean, true, 'Cripto', true);
                       }
                       return;
                     }
@@ -813,7 +1005,7 @@ export function InvestmentModals({
                       if (auto) setFormCnpj(auto);
                     }
                     if (quotedOnline && (!price || price === '0' || price === '0,00')) {
-                      handleFetchQuoteForTicker(clean, true, type);
+                      handleFetchQuoteForTicker(clean, true, type, true);
                     }
                   }}
                   placeholder={
@@ -828,6 +1020,71 @@ export function InvestmentModals({
                   className="w-full bg-muted/50 border border-border/50 rounded-xl px-3 py-2 text-xs font-bold focus:ring-2 focus:ring-primary/20 outline-none transition-all uppercase"
                   required
                 />
+
+                {/* AUTO-COMPLETE MATCHING PORTFOLIO / LAST TX BAR */}
+                {!editItem && cleanTxTicker.length >= 1 && (
+                  (() => {
+                    const suggestions = allPositions
+                      .filter(
+                        (p) =>
+                          p.ticker.toUpperCase().includes(cleanTxTicker) &&
+                          p.ticker.toUpperCase() !== cleanTxTicker
+                      )
+                      .slice(0, 5);
+                    if (suggestions.length === 0 && !lastTxForCurrentTicker && quoteAutoFillNotice?.ticker !== cleanTxTicker) {
+                      return null;
+                    }
+                    return (
+                      <div className="space-y-1.5 pt-1">
+                        {suggestions.length > 0 && (
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span className="text-[10px] font-bold text-muted-foreground">Sugestões:</span>
+                            {suggestions.map((s) => (
+                              <button
+                                key={s.ticker}
+                                type="button"
+                                onClick={() => applyAutoFillForTransactionTicker(s.ticker, s.type)}
+                                className="px-2 py-0.5 rounded-lg bg-primary/10 hover:bg-primary/20 text-primary border border-primary/20 text-[10px] font-black cursor-pointer transition-colors"
+                              >
+                                {s.ticker}
+                                {quotes[s.ticker] ? ` • ${formatCurrency(quotes[s.ticker])}` : ''}
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                        {(lastTxForCurrentTicker || quoteAutoFillNotice?.ticker === cleanTxTicker) && (
+                          <div className="p-2.5 rounded-xl bg-primary/5 border border-primary/20 flex items-center justify-between gap-2 flex-wrap text-[11px]">
+                            <div className="flex items-center gap-1.5 min-w-0">
+                              <Zap className="w-3.5 h-3.5 text-primary shrink-0" />
+                              <span className="font-bold text-foreground truncate">
+                                {quoteAutoFillNotice?.ticker === cleanTxTicker
+                                  ? quoteAutoFillNotice.source === 'live'
+                                    ? `Cotação ao vivo: ${formatCurrency(quoteAutoFillNotice.price)}`
+                                    : quoteAutoFillNotice.source === 'cache'
+                                    ? `Cotação da carteira: ${formatCurrency(quoteAutoFillNotice.price)}`
+                                    : `Último preço usado: ${formatCurrency(quoteAutoFillNotice.price)}`
+                                  : `Histórico de ${cleanTxTicker} localizado`}
+                              </span>
+                            </div>
+                            {lastTxForCurrentTicker && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  applyAutoFillForTransactionTicker(cleanTxTicker, lastTxForCurrentTicker.type, {
+                                    repeatLastOp: true,
+                                  })
+                                }
+                                className="px-2 py-1 rounded-lg bg-card hover:bg-primary hover:text-primary-foreground border border-border/60 text-[10px] font-black transition-colors cursor-pointer whitespace-nowrap"
+                              >
+                                Repetir último ({lastTxForCurrentTicker.quantity} cotas)
+                              </button>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })()
+                )}
               </div>
 
               {/* LIVE OPERATION SUMMARY PREVIEW */}
@@ -1066,28 +1323,190 @@ export function InvestmentModals({
             </header>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              {/* QUICK PORTFOLIO DIVIDEND AUTO-FILL SELECTOR */}
+              {!editDiv && portfolioDividendChips.length > 0 && (
+                <div className="space-y-2 sm:col-span-2 p-3 sm:p-3.5 rounded-2xl bg-emerald-500/5 border border-emerald-500/20 animate-in fade-in duration-200">
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <span className="text-xs font-black text-emerald-600 dark:text-emerald-400 flex items-center gap-1.5">
+                      <Zap className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+                      <span>Ativos da Carteira (Últimos Proventos)</span>
+                    </span>
+                    <span className="text-[10px] text-muted-foreground font-bold tabular-nums">
+                      {portfolioDividendChips.length} {portfolioDividendChips.length === 1 ? 'ativo' : 'ativos'}
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5 sm:gap-2 max-h-40 overflow-y-auto custom-scrollbar p-0.5">
+                    {portfolioDividendChips.map((p) => {
+                      const isSelected = divTicker.toUpperCase().trim() === p.ticker.toUpperCase();
+                      return (
+                        <button
+                          key={p.ticker}
+                          type="button"
+                          onClick={() => applyAutoFillForDividendTicker(p.ticker)}
+                          className={`p-2 rounded-xl text-left border transition-all cursor-pointer flex flex-col justify-between min-w-0 ${
+                            isSelected
+                              ? 'bg-emerald-600 text-white border-emerald-600 shadow-md shadow-emerald-500/20'
+                              : 'bg-card hover:bg-emerald-500/10 hover:border-emerald-500/40 border-border/60'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-1 min-w-0">
+                            <span className="font-mono font-black text-xs truncate">{p.ticker}</span>
+                            <span
+                              className={`text-[9px] px-1 py-0.2 rounded font-extrabold shrink-0 ${
+                                isSelected
+                                  ? 'bg-white/20 text-white'
+                                  : 'bg-muted text-muted-foreground'
+                              }`}
+                            >
+                              {p.type}
+                            </span>
+                          </div>
+                          <div className="mt-1 flex items-baseline justify-between gap-1 text-[10px] tabular-nums">
+                            <span className={`truncate ${isSelected ? 'text-white/80' : 'text-muted-foreground'}`}>
+                              {p.unitAmount ? `Últ: R$ ${p.unitAmount.toFixed(4)}` : `${p.totalQuantity} cotas`}
+                            </span>
+                            {p.latestDiv && (
+                              <span
+                                className={`text-[9px] font-bold shrink-0 ${
+                                  isSelected ? 'text-white' : 'text-emerald-600 dark:text-emerald-400'
+                                }`}
+                              >
+                                {p.latestDiv.type === 'JCP' || (p.latestDiv.type as string) === 'JSCP'
+                                  ? 'JSCP'
+                                  : p.latestDiv.type === 'Rendimento'
+                                  ? 'Rend.'
+                                  : 'Div.'}
+                              </span>
+                            )}
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
               <div className="space-y-1.5 sm:col-span-2">
-                <label className="text-xs font-bold text-muted-foreground">Ticker do Ativo</label>
+                <div className="flex items-center justify-between gap-2">
+                  <label className="text-xs font-bold text-muted-foreground">Ticker do Ativo</label>
+                  {!editDiv && divTicker.trim().length >= 3 && (
+                    <button
+                      type="button"
+                      onClick={() => applyAutoFillForDividendTicker(divTicker)}
+                      className="text-[10px] text-emerald-600 dark:text-emerald-400 font-bold hover:underline flex items-center gap-1 cursor-pointer"
+                    >
+                      <Zap className="w-3 h-3" />
+                      <span>Puxar Último Provento</span>
+                    </button>
+                  )}
+                </div>
                 <input
                   type="text"
                   value={divTicker}
-                  onChange={(e) => setDivTicker(e.target.value.toUpperCase())}
+                  onChange={(e) => {
+                    const raw = e.target.value.toUpperCase();
+                    setDivTicker(raw);
+                    if (editDiv) return;
+                    if (divAutoFillTimerRef.current) {
+                      clearTimeout(divAutoFillTimerRef.current);
+                    }
+                    const clean = raw.trim();
+                    const hasExactMatch =
+                      dividends.some((d) => d.ticker.toUpperCase().trim() === clean) ||
+                      allPositions.some((p) => p.ticker.toUpperCase().trim() === clean);
+                    if (hasExactMatch) {
+                      applyAutoFillForDividendTicker(clean, { keepRawInput: true });
+                    } else if (clean.length >= 4) {
+                      divAutoFillTimerRef.current = setTimeout(() => {
+                        applyAutoFillForDividendTicker(clean, { keepRawInput: true });
+                      }, 350);
+                    }
+                  }}
                   placeholder="Ex: PETR4, MXRF11"
                   className="w-full bg-muted/50 border border-border/50 rounded-xl px-3 py-2 text-xs font-bold focus:ring-2 focus:ring-primary/20 outline-none transition-all uppercase"
                   required
                 />
+
+                {!editDiv && divTicker.trim().length >= 1 && (
+                  (() => {
+                    const q = divTicker.toUpperCase().trim();
+                    const matches = portfolioDividendChips
+                      .filter(
+                        (p) =>
+                          p.ticker.toUpperCase().includes(q) &&
+                          p.ticker.toUpperCase() !== q
+                      )
+                      .slice(0, 5);
+                    if (matches.length === 0) return null;
+                    return (
+                      <div className="flex items-center gap-1.5 flex-wrap pt-1">
+                        <span className="text-[10px] font-bold text-muted-foreground">Carteira:</span>
+                        {matches.map((m) => (
+                          <button
+                            key={m.ticker}
+                            type="button"
+                            onClick={() => applyAutoFillForDividendTicker(m.ticker)}
+                            className="px-2 py-0.5 rounded-lg bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 text-[10px] font-black cursor-pointer transition-colors"
+                          >
+                            {m.ticker}
+                            {m.unitAmount ? ` • R$ ${m.unitAmount.toFixed(4)}` : ''}
+                          </button>
+                        ))}
+                      </div>
+                    );
+                  })()
+                )}
               </div>
 
               {divAutoFillNotice && (
-                <div className="sm:col-span-2 p-3 bg-emerald-500/10 border border-emerald-500/20 rounded-xl text-xs space-y-1">
+                <div className="sm:col-span-2 p-3 bg-emerald-500/10 border border-emerald-500/20 rounded-xl text-xs space-y-2">
                   <div className="font-bold text-emerald-600 dark:text-emerald-400 flex items-center gap-1.5">
-                    <Zap className="w-3.5 h-3.5" />
-                    <span>Valores pré-preenchidos com base no histórico recente:</span>
+                    <Zap className="w-3.5 h-3.5 shrink-0" />
+                    <span>
+                      {divAutoFillNotice.sourceLabel ||
+                        'Valores pré-preenchidos com base no histórico recente:'}
+                    </span>
                   </div>
-                  <p className="text-[11px] text-muted-foreground">
-                    Ativo: <strong>{divAutoFillNotice.ticker}</strong> • Último valor por cota:{' '}
-                    <strong>R$ {divAutoFillNotice.unitAmount.toFixed(4)}</strong> ({divAutoFillNotice.divType})
+                  <p className="text-[11px] text-muted-foreground font-mono tabular-nums">
+                    Ativo: <strong className="text-foreground">{divAutoFillNotice.ticker}</strong> • Último valor por cota:{' '}
+                    <strong className="text-emerald-600 dark:text-emerald-400">
+                      R$ {divAutoFillNotice.unitAmount.toFixed(4)}
+                    </strong>{' '}
+                    ({divAutoFillNotice.divType === 'JCP' ? 'JSCP' : divAutoFillNotice.divType})
+                    {divAutoFillNotice.lastPaymentDate
+                      ? ` • Em ${formatLocalDateBR(divAutoFillNotice.lastPaymentDate)}`
+                      : ''}
                   </p>
+
+                  {divAutoFillNotice.recentOptions && divAutoFillNotice.recentOptions.length > 1 && (
+                    <div className="pt-1.5 border-t border-emerald-500/15 space-y-1">
+                      <span className="text-[10px] font-bold text-muted-foreground block">
+                        Últimos registros deste ativo (clique para usar como modelo):
+                      </span>
+                      <div className="flex flex-wrap gap-1.5">
+                        {divAutoFillNotice.recentOptions.map((opt) => (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            onClick={() =>
+                              applyDividendRecordPattern(
+                                divAutoFillNotice.ticker,
+                                opt,
+                                divAutoFillNotice.recentOptions,
+                                'Preenchido a partir de provento anterior selecionado'
+                              )
+                            }
+                            className="px-2 py-1 rounded-lg bg-card hover:bg-emerald-500 hover:text-white border border-emerald-500/30 text-[10px] font-bold font-mono tabular-nums transition-colors cursor-pointer"
+                          >
+                            {opt.divType === 'JCP' ? 'JSCP' : opt.divType} • R${' '}
+                            {opt.unitAmount.toFixed(4)}
+                            {opt.dataEx ? ` (${formatLocalDateBR(opt.dataEx)})` : ''}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                 </div>
               )}
 

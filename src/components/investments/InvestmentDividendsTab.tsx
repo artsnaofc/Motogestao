@@ -45,7 +45,7 @@ export function InvestmentDividendsTab({
   setDivOriginFilter,
 }: InvestmentDividendsTabProps) {
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 w-full min-w-0">
       <DividendSummaryCards
         dividends={dividends}
         totalInvested={totalInvested}
@@ -56,25 +56,25 @@ export function InvestmentDividendsTab({
       />
 
       {/* CONTROLS */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-4 border-t border-border/40">
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pt-4 border-t border-border/40 min-w-0">
         <h3 className="text-base font-black text-foreground">Extrato Completo de Proventos</h3>
 
-        <div className="flex items-center gap-2 flex-wrap">
-          <div className="relative flex-1 sm:flex-none">
-            <Search className="w-4 h-4 text-muted-foreground absolute left-3 top-2.5" />
+        <div className="grid grid-cols-1 sm:flex sm:items-center gap-2 sm:flex-wrap w-full lg:w-auto min-w-0">
+          <div className="relative w-full sm:w-44 min-w-0">
+            <Search className="w-4 h-4 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               value={divSearch}
               onChange={(e) => setDivSearch(e.target.value)}
               placeholder="Buscar ticker..."
-              className="bg-card border border-border/50 rounded-xl pl-9 pr-3 py-1.5 text-xs font-medium focus:outline-none focus:ring-2 focus:ring-primary/20 transition-all"
+              className="w-full h-10 sm:h-9 bg-card border border-border/50 rounded-xl pl-9 pr-3 text-xs font-medium focus:outline-none focus:ring-2 focus:ring-primary/20 transition-all"
             />
           </div>
 
           <select
             value={divTypeFilter}
             onChange={(e) => setDivTypeFilter(e.target.value)}
-            className="bg-card border border-border/50 rounded-xl px-3 py-1.5 text-xs font-bold text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/20 transition-all"
+            className="w-full sm:w-auto min-w-0 h-10 sm:h-9 bg-card border border-border/50 rounded-xl px-3 text-xs font-bold text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/20 transition-all"
           >
             <option value="all">Todos Tipos</option>
             <option value="Dividendo">Dividendo</option>
@@ -87,7 +87,7 @@ export function InvestmentDividendsTab({
           <select
             value={divStatusFilter}
             onChange={(e) => setDivStatusFilter(e.target.value)}
-            className="bg-card border border-border/50 rounded-xl px-3 py-1.5 text-xs font-bold text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/20 transition-all"
+            className="w-full sm:w-auto min-w-0 h-10 sm:h-9 bg-card border border-border/50 rounded-xl px-3 text-xs font-bold text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/20 transition-all"
           >
             <option value="all">Todos Status</option>
             <option value="received">Recebido</option>
@@ -98,7 +98,7 @@ export function InvestmentDividendsTab({
           <select
             value={divOriginFilter}
             onChange={(e) => setDivOriginFilter(e.target.value)}
-            className="bg-card border border-border/50 rounded-xl px-3 py-1.5 text-xs font-bold text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/20 transition-all"
+            className="w-full sm:w-auto min-w-0 h-10 sm:h-9 bg-card border border-border/50 rounded-xl px-3 text-xs font-bold text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/20 transition-all"
           >
             <option value="all">Todas Origens</option>
             <option value="auto">Automáticos (CVM/B3)</option>
@@ -112,7 +112,7 @@ export function InvestmentDividendsTab({
 
       {/* DIVIDENDS TABLE */}
       {filteredDividends.length === 0 ? (
-        <div className="p-10 text-center rounded-3xl border border-dashed border-border/60 bg-muted/10 space-y-3">
+        <div className="p-8 sm:p-10 text-center rounded-3xl border border-dashed border-border/60 bg-muted/10 space-y-3">
           <DollarSign className="w-10 h-10 text-muted-foreground/30 mx-auto" />
           <p className="text-sm font-bold text-muted-foreground">
             Nenhum provento encontrado com os filtros atuais.
@@ -122,8 +122,8 @@ export function InvestmentDividendsTab({
           </p>
         </div>
       ) : (
-        <div className="rounded-2xl border border-border/50 bg-card overflow-hidden shadow-xs">
-          <div className="overflow-x-auto">
+        <div className="w-full max-w-full rounded-2xl border border-border/50 bg-card overflow-hidden shadow-xs">
+          <div className="w-full overflow-x-auto">
             <table className="w-full text-left text-xs whitespace-nowrap">
               <thead className="bg-muted/40 text-muted-foreground font-bold border-b border-border/50 uppercase tracking-wider text-[10px]">
                 <tr>

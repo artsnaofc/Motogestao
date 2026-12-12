@@ -228,6 +228,19 @@ export function useInvestmentsData({
     unitAmount: number;
     lastPaymentDate: string;
     divType: DividendType;
+    sourceLabel?: string;
+    recentOptions?: Array<{
+      id: string;
+      divType: DividendType;
+      unitAmount: number;
+      dataCom?: string;
+      dataEx: string;
+    }>;
+  } | null>(null);
+  const [quoteAutoFillNotice, setQuoteAutoFillNotice] = useState<{
+    ticker: string;
+    price: number;
+    source: 'live' | 'cache' | 'last_tx';
   } | null>(null);
 
   useEffect(() => {
@@ -274,7 +287,12 @@ export function useInvestmentsData({
   };
 
   // Helper to fetch live quote
-  const handleFetchQuoteForTicker = async (targetTicker: string, force = false, typeOverride?: string) => {
+  const handleFetchQuoteForTicker = async (
+    targetTicker: string,
+    force = false,
+    typeOverride?: string,
+    silent = false
+  ) => {
     const clean = targetTicker.toUpperCase().trim();
     if (!clean || clean.length < 2) return;
     const effectiveType = typeOverride ?? type;
@@ -301,22 +319,27 @@ export function useInvestmentsData({
         const cryptoResult = await fetchCryptoQuoteBRL(clean);
         if (cryptoResult && cryptoResult.price > 0) {
           setPrice(cryptoResult.price.toString().replace('.', ','));
-          toast.info(
-            `Cotação de ${clean} atualizada (${cryptoResult.provider}): R$ ${cryptoResult.price.toLocaleString(
-              'pt-BR',
-              { minimumFractionDigits: 2, maximumFractionDigits: 4 }
-            )}`
-          );
+          setQuoteAutoFillNotice({ ticker: clean, price: cryptoResult.price, source: 'live' });
+          if (!silent) {
+            toast.info(
+              `Cotação de ${clean} atualizada (${cryptoResult.provider}): R$ ${cryptoResult.price.toLocaleString(
+                'pt-BR',
+                { minimumFractionDigits: 2, maximumFractionDigits: 4 }
+              )}`
+            );
+          }
           setIsLoadingQuote(false);
           return;
         }
       } catch (err) {
         console.warn('Erro ao buscar cripto:', err);
+      } finally {
+        setIsLoadingQuote(false);
       }
     }
 
     if (!isMarketQuotedAsset(effectiveType, clean)) {
-      if (force) {
+      if (force && !silent) {
         toast.info(
           `Ativos do tipo "${effectiveType}" utilizam valor manual — informe o preço/valor unitário.`
         );
@@ -326,6 +349,7 @@ export function useInvestmentsData({
 
     if (!force && quotes[clean] && quotes[clean] > 0) {
       setPrice(quotes[clean].toString().replace('.', ','));
+      setQuoteAutoFillNotice({ ticker: clean, price: quotes[clean], source: 'cache' });
       return;
     }
 
@@ -333,24 +357,31 @@ export function useInvestmentsData({
     try {
       const res = await fetchQuotes(undefined, undefined, [clean], true);
       if (res && res.quotes && res.quotes[clean] > 0) {
-        setPrice(res.quotes[clean].toString().replace('.', ','));
-        toast.info(
-          `Preço de mercado de ${clean} atualizado: R$ ${res.quotes[clean].toFixed(2).replace('.', ',')}`
-        );
+        const fetchedPrice = res.quotes[clean];
+        setPrice(fetchedPrice.toString().replace('.', ','));
+        setQuoteAutoFillNotice({ ticker: clean, price: fetchedPrice, source: 'live' });
+        if (force && !silent) {
+          toast.info(
+            `Preço de mercado de ${clean} atualizado: R$ ${fetchedPrice.toFixed(2).replace('.', ',')}`
+          );
+        }
       } else {
         const result = await fetchSingleQuote(clean, settings?.brapi_token);
         if (result && result.price > 0) {
           setPrice(result.price.toString().replace('.', ','));
-          toast.info(
-            `Preço de mercado de ${clean} atualizado: R$ ${result.price.toFixed(2).replace('.', ',')}`
-          );
-        } else if (force) {
+          setQuoteAutoFillNotice({ ticker: clean, price: result.price, source: 'live' });
+          if (force && !silent) {
+            toast.info(
+              `Preço de mercado de ${clean} atualizado: R$ ${result.price.toFixed(2).replace('.', ',')}`
+            );
+          }
+        } else if (force && !silent) {
           toast.error(`Cotação para ${clean} não encontrada online.`);
         }
       }
     } catch (err) {
       console.warn('Erro ao buscar cotação de', clean, err);
-      if (force) toast.error(`Erro ao buscar cotação de ${clean}.`);
+      if (force && !silent) toast.error(`Erro ao buscar cotação de ${clean}.`);
     } finally {
       setIsLoadingQuote(false);
     }
@@ -664,14 +695,87 @@ export function useInvestmentsData({
     }
   };
 
+  const applyAutoFillForTransactionTicker = (
+    targetTicker: string,
+    explicitType?: string,
+    options?: { repeatLastOp?: boolean }
+  ) => {
+    const clean = (targetTicker || '').toUpperCase().trim();
+    setTicker(clean);
+    if (!clean) {
+      setQuoteAutoFillNotice(null);
+      return;
+    }
+
+    const detectedType = getAssetTypeForTicker(clean, explicitType);
+    setType(detectedType);
+    hasManualTypeRef.current = Boolean(explicitType || allPositions.some((p) => p.ticker.toUpperCase() === clean));
+
+    const lastTx = investmentTransactions
+      .filter((t) => t.ticker.toUpperCase().trim() === clean)
+      .sort((a, b) => {
+        if (a.date !== b.date) return b.date.localeCompare(a.date);
+        return (b.created_at || '').localeCompare(a.created_at || '');
+      })[0];
+
+    const isNoCnpjClass =
+      detectedType === 'Tesouro Direto' || detectedType === 'Renda Fixa' || detectedType === 'Cripto';
+    if (isNoCnpjClass) {
+      setFormCnpj('');
+    } else {
+      const meta = b3AssetsMetadata[clean];
+      const knownCnpj = lastTx?.cnpj || meta?.cnpj || getAssetCnpj(clean, settings) || '';
+      if (knownCnpj) setFormCnpj(formatCnpj(knownCnpj));
+    }
+
+    if (detectedType === 'Tesouro Direto') {
+      setSelectedTesouroBond(clean);
+    }
+
+    if (lastTx?.reserve_id && !editItem) {
+      setReserveId(lastTx.reserve_id);
+    }
+
+    if (options?.repeatLastOp && lastTx) {
+      if (lastTx.quantity > 0) {
+        setQuantity(lastTx.quantity.toString().replace('.', ','));
+      }
+      if (lastTx.costs && lastTx.costs > 0) {
+        setCosts(lastTx.costs.toString().replace('.', ','));
+      }
+    }
+
+    const liveQuote = quotes[clean];
+    if (liveQuote && liveQuote > 0) {
+      setPrice(liveQuote.toString().replace('.', ','));
+      setQuoteAutoFillNotice({ ticker: clean, price: liveQuote, source: 'cache' });
+      // Also silently refresh live price for market-quoted assets
+      if (isMarketQuotedAsset(detectedType, clean)) {
+        handleFetchQuoteForTicker(clean, true, detectedType, true);
+      }
+    } else if (lastTx && lastTx.price > 0) {
+      setPrice(lastTx.price.toString().replace('.', ','));
+      setQuoteAutoFillNotice({ ticker: clean, price: lastTx.price, source: 'last_tx' });
+      if (isMarketQuotedAsset(detectedType, clean)) {
+        handleFetchQuoteForTicker(clean, false, detectedType, true);
+      }
+    } else if (isMarketQuotedAsset(detectedType, clean)) {
+      setQuoteAutoFillNotice(null);
+      handleFetchQuoteForTicker(clean, false, detectedType, true);
+    } else {
+      setQuoteAutoFillNotice(null);
+    }
+  };
+
   const resetForm = (
     prefilledTicker?: string,
     initialOp: 'buy' | 'sell' = 'buy',
     prefilledType?: string
   ) => {
-    const tk = prefilledTicker || '';
+    const tk = (prefilledTicker || '').toUpperCase().trim();
     hasManualTypeRef.current = Boolean(prefilledType);
     setOperation(initialOp);
+    setQuoteAutoFillNotice(null);
 
     const detectedType = getAssetTypeForTicker(tk, prefilledType);
     setType(detectedType);
@@ -681,8 +785,9 @@ export function useInvestmentsData({
       detectedType === 'Tesouro Direto' || detectedType === 'Renda Fixa' || detectedType === 'Cripto';
     setFormCnpj(isNoCnpjClass ? '' : tk ? getAssetCnpj(tk, settings) || '' : '');
 
-    if (tk && quotes[tk.toUpperCase()] && quotes[tk.toUpperCase()] > 0) {
-      setPrice(quotes[tk.toUpperCase()].toString().replace('.', ','));
+    if (tk && quotes[tk] && quotes[tk] > 0) {
+      setPrice(quotes[tk].toString().replace('.', ','));
+      setQuoteAutoFillNotice({ ticker: tk, price: quotes[tk], source: 'cache' });
     } else {
       setPrice('');
     }
@@ -707,18 +812,13 @@ export function useInvestmentsData({
     setIsModalOpen(true);
 
     if (prefilledTicker) {
-      const clean = prefilledTicker.toUpperCase().trim();
-      const targetType = getAssetTypeForTicker(clean, prefilledType);
-      if (targetType === 'Cripto') {
-        handleFetchQuoteForTicker(clean, true, 'Cripto');
-      } else if ((!quotes[clean] || quotes[clean] <= 0) && isMarketQuotedAsset(targetType, clean)) {
-        handleFetchQuoteForTicker(clean, false, targetType);
-      }
+      applyAutoFillForTransactionTicker(prefilledTicker, prefilledType);
     }
   };
 
   const openEditModal = (tx: InvestmentTransaction) => {
     hasManualTypeRef.current = true;
+    setQuoteAutoFillNotice(null);
     setEditItem(tx);
     setOperation(tx.operation);
     setType(tx.type);
@@ -735,80 +835,164 @@ export function useInvestmentsData({
     setIsModalOpen(true);
   };
 
-  const applyAutoFillForDividendTicker = (targetTicker: string) => {
+  const computeDividendUnitAmount = (d: Dividend, cleanTicker: string): number => {
+    if (d.unit_amount !== undefined && d.unit_amount !== null && d.unit_amount > 0) {
+      return d.unit_amount;
+    }
+    if (d.eligible_quantity && d.eligible_quantity > 0) {
+      return d.amount / d.eligible_quantity;
+    }
+    const targetDate = (d.data_com || d.data_ex || d.date || '').split('T')[0];
+    if (targetDate) {
+      const qtyOnDate = investmentTransactions
+        .filter((tx) => tx.ticker.toUpperCase().trim() === cleanTicker && tx.date.split('T')[0] <= targetDate)
+        .reduce((acc, tx) => (tx.operation === 'buy' ? acc + tx.quantity : acc - tx.quantity), 0);
+      if (qtyOnDate > 0) {
+        return d.amount / qtyOnDate;
+      }
+    }
+    const matchingPos =
+      positions.find((p) => p.ticker.toUpperCase() === cleanTicker) ||
+      allPositions.find((p) => p.ticker.toUpperCase() === cleanTicker);
+    if (matchingPos && matchingPos.totalQuantity > 0) {
+      return d.amount / matchingPos.totalQuantity;
+    }
+    return d.amount;
+  };
+
+  const applyDividendRecordPattern = (
+    cleanTicker: string,
+    record: {
+      divType: DividendType;
+      unitAmount: number;
+      dataCom?: string;
+      dataEx: string;
+    },
+    recentOptions?: Array<{
+      id: string;
+      divType: DividendType;
+      unitAmount: number;
+      dataCom?: string;
+      dataEx: string;
+    }>,
+    sourceLabel?: string
+  ) => {
+    setDivType(record.divType);
+    if (record.divType === 'JCP') {
+      const grossVal = Math.round((record.unitAmount / 0.85) * 100000) / 100000;
+      setDivGrossAmount(grossVal.toFixed(5));
+      setDivAmount(record.unitAmount.toFixed(5));
+    } else {
+      const valStr = record.unitAmount.toFixed(5);
+      setDivAmount(valStr);
+      setDivGrossAmount(valStr);
+    }
+
+    const { estimatedDataCom, estimatedDataEx } = estimateNextDividendDate(
+      record.dataEx,
+      record.dataCom
+    );
+    setDivDataCom(estimatedDataCom);
+    setDivDataEx(estimatedDataEx);
+
+    setDivAutoFillNotice({
+      ticker: cleanTicker,
+      unitAmount: record.unitAmount,
+      lastPaymentDate: record.dataEx,
+      divType: record.divType,
+      sourceLabel,
+      recentOptions,
+    });
+  };
+
+  const applyAutoFillForDividendTicker = (
+    targetTicker: string,
+    options?: { keepRawInput?: boolean }
+  ) => {
     const clean = targetTicker.toUpperCase().trim();
-    setDivTicker(clean);
+    if (!options?.keepRawInput) {
+      setDivTicker(clean);
+    }
     if (!clean) {
       setDivAutoFillNotice(null);
       return;
     }
 
-    const matchingDivs = dividends
-      .filter((d) => d.ticker.toUpperCase().trim() === clean)
+    const nonCancelledDivs = dividends
+      .filter((d) => d.ticker.toUpperCase().trim() === clean && d.status !== 'cancelled')
       .sort((a, b) => {
         const dateA = a.data_ex || a.date || '';
         const dateB = b.data_ex || b.date || '';
         return dateB.localeCompare(dateA);
       });
 
-    const lastDiv = matchingDivs[0];
-    const matchingPos = positions.find((p) => p.ticker.toUpperCase() === clean);
-    const isFii = clean.endsWith('11') || matchingPos?.type === 'FII';
+    const fallbackDivs =
+      nonCancelledDivs.length > 0
+        ? nonCancelledDivs
+        : dividends
+            .filter((d) => d.ticker.toUpperCase().trim() === clean)
+            .sort((a, b) => {
+              const dateA = a.data_ex || a.date || '';
+              const dateB = b.data_ex || b.date || '';
+              return dateB.localeCompare(dateA);
+            });
 
-    if (lastDiv) {
-      let unitVal = lastDiv.unit_amount;
-      if (unitVal === undefined || unitVal === null || unitVal <= 0) {
-        if (lastDiv.eligible_quantity && lastDiv.eligible_quantity > 0) {
-          unitVal = lastDiv.amount / lastDiv.eligible_quantity;
-        } else if (matchingPos && matchingPos.totalQuantity > 0) {
-          unitVal = lastDiv.amount / matchingPos.totalQuantity;
-        } else {
-          unitVal = lastDiv.amount;
-        }
-      }
+    const matchingPos =
+      positions.find((p) => p.ticker.toUpperCase() === clean) ||
+      allPositions.find((p) => p.ticker.toUpperCase() === clean);
+    const detectedClass = matchingPos?.type || getAssetTypeForTicker(clean);
+    const isFii = detectedClass === 'FII' || clean.endsWith('11');
 
-      const targetType: DividendType = (lastDiv.type as string) === 'JSCP' ? 'JCP' : lastDiv.type;
-      setDivType(targetType);
+    if (fallbackDivs.length > 0) {
+      const recentOptions = fallbackDivs.slice(0, 4).map((d) => ({
+        id: d.id,
+        divType: ((d.type as string) === 'JSCP' ? 'JCP' : d.type) as DividendType,
+        unitAmount: computeDividendUnitAmount(d, clean),
+        dataCom: d.data_com,
+        dataEx: d.data_ex || d.date || '',
+      }));
 
-      if (targetType === 'JCP') {
-        const grossVal = Math.round((unitVal / 0.85) * 100000) / 100000;
-        setDivGrossAmount(grossVal.toFixed(5));
-        setDivAmount(unitVal.toFixed(5));
-      } else {
-        const valStr = unitVal.toFixed(5);
-        setDivAmount(valStr);
-        setDivGrossAmount(valStr);
-      }
-
-      const { estimatedDataCom, estimatedDataEx } = estimateNextDividendDate(
-        lastDiv.data_ex || lastDiv.date,
-        lastDiv.data_com
+      applyDividendRecordPattern(
+        clean,
+        recentOptions[0],
+        recentOptions,
+        'Baseado no seu último provento registrado'
       );
+      return;
+    }
+
+    // Check metadata fallback (e.g. FII lastDividend stored in b3AssetsMetadata)
+    const meta = b3AssetsMetadata[clean];
+    const metaLastDiv = Number(meta?.lastDividend || meta?.last_dividend || 0);
+    if (metaLastDiv > 0) {
+      const fallbackType: DividendType = isFii ? 'Rendimento' : 'Dividendo';
+      const { estimatedDataCom, estimatedDataEx } = estimateNextDividendDate();
+      setDivType(fallbackType);
+      setDivAmount(metaLastDiv.toFixed(5));
+      setDivGrossAmount(metaLastDiv.toFixed(5));
       setDivDataCom(estimatedDataCom);
       setDivDataEx(estimatedDataEx);
-
       setDivAutoFillNotice({
         ticker: clean,
-        unitAmount: unitVal,
-        lastPaymentDate: lastDiv.data_ex || lastDiv.date || '',
-        divType: targetType,
+        unitAmount: metaLastDiv,
+        lastPaymentDate: '',
+        divType: fallbackType,
+        sourceLabel: 'Baseado nos fundamentos registrados do ativo',
       });
+      return;
+    }
+
+    setDivAutoFillNotice(null);
+    if (isFii) {
+      setDivType('Rendimento');
+      const { estimatedDataCom, estimatedDataEx } = estimateNextDividendDate();
+      setDivDataCom(estimatedDataCom);
+      setDivDataEx(estimatedDataEx);
     } else {
-      setDivAutoFillNotice(null);
-      if (isFii) {
-        setDivType('Rendimento');
-        const today = new Date();
-        const endOfLastMonth = new Date(today.getFullYear(), today.getMonth(), 0);
-        const estCom = `${endOfLastMonth.getFullYear()}-${String(endOfLastMonth.getMonth() + 1).padStart(2, '0')}-${String(endOfLastMonth.getDate()).padStart(2, '0')}`;
-        const estEx = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-15`;
-        setDivDataCom(estCom);
-        setDivDataEx(estEx);
-      } else {
-        setDivType('Dividendo');
-        const todayStr = getTodayLocalDateStr();
-        setDivDataEx(todayStr);
-        setDivDataCom(todayStr);
-      }
+      setDivType('Dividendo');
+      const todayStr = getTodayLocalDateStr();
+      setDivDataEx(todayStr);
+      setDivDataCom(todayStr);
     }
   };
 
@@ -1192,6 +1376,7 @@ export function useInvestmentsData({
     selectedTesouroBond,
     setSelectedTesouroBond,
     divAutoFillNotice,
+    quoteAutoFillNotice,
     allPositions,
     positions,
     totalInvested,
@@ -1224,6 +1409,8 @@ export function useInvestmentsData({
     handleSettleSaleD2,
     handleSave,
     resetForm,
+    applyAutoFillForTransactionTicker,
     applyAutoFillForDividendTicker,
+    applyDividendRecordPattern,
   };
 }

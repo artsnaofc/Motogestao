@@ -48,11 +48,11 @@ export function AnalyticsGeralTab({
   onSelectTickerForValuation,
 }: AnalyticsGeralTabProps) {
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 w-full min-w-0">
       {/* TIMELINE CHART */}
-      <div className="p-5 rounded-3xl border border-border/50 bg-card shadow-xs space-y-4">
+      <div className="p-3.5 sm:p-5 rounded-3xl border border-border/50 bg-card shadow-xs space-y-4 min-w-0 overflow-hidden">
         <div className="flex items-center justify-between">
-          <div>
+          <div className="min-w-0">
             <h3 className="text-sm font-bold tracking-tight">Evolução do Capital Investido</h3>
             <p className="text-xs text-muted-foreground">
               Histórico de aportes acumulados na carteira
@@ -106,9 +106,9 @@ export function AnalyticsGeralTab({
       </div>
 
       {/* GRÁFICO PRINCIPAL DE COMPARATIVO COM FILTROS E MODO DE ESCALA */}
-      <div className="p-5 rounded-3xl border border-border/50 bg-card shadow-xs space-y-4">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-          <div>
+      <div className="p-3.5 sm:p-5 rounded-3xl border border-border/50 bg-card shadow-xs space-y-4 min-w-0 overflow-hidden">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 min-w-0">
+          <div className="min-w-0">
             <h3 className="text-sm font-bold tracking-tight">
               Comparativo: Preço Médio vs Cotação Atual
             </h3>
@@ -124,10 +124,10 @@ export function AnalyticsGeralTab({
           </div>
 
           {/* CONTROLES DE MODO DE GRÁFICO */}
-          <div className="flex items-center gap-1 bg-muted/40 p-1 rounded-xl border border-border/40 text-xs shrink-0 self-start lg:self-auto flex-wrap">
+          <div className="grid grid-cols-2 sm:flex items-center gap-1 bg-muted/40 p-1 rounded-xl border border-border/40 text-xs w-full lg:w-auto min-w-0 shrink-0">
             <button
               onClick={() => setPriceChartMode('percent')}
-              className={`px-2.5 py-1 rounded-lg font-bold transition-all ${
+              className={`min-w-0 px-2.5 py-1.5 sm:py-1 rounded-lg font-bold transition-all truncate text-center ${
                 priceChartMode === 'percent'
                   ? 'bg-card text-foreground shadow-xs'
                   : 'text-muted-foreground hover:text-foreground'
@@ -137,7 +137,7 @@ export function AnalyticsGeralTab({
             </button>
             <button
               onClick={() => setPriceChartMode('totalReturn')}
-              className={`px-2.5 py-1 rounded-lg font-bold transition-all ${
+              className={`min-w-0 px-2.5 py-1.5 sm:py-1 rounded-lg font-bold transition-all truncate text-center ${
                 priceChartMode === 'totalReturn'
                   ? 'bg-card text-foreground shadow-xs'
                   : 'text-muted-foreground hover:text-foreground'
@@ -147,7 +147,7 @@ export function AnalyticsGeralTab({
             </button>
             <button
               onClick={() => setPriceChartMode('base100')}
-              className={`px-2.5 py-1 rounded-lg font-bold transition-all ${
+              className={`min-w-0 px-2.5 py-1.5 sm:py-1 rounded-lg font-bold transition-all truncate text-center ${
                 priceChartMode === 'base100'
                   ? 'bg-card text-foreground shadow-xs'
                   : 'text-muted-foreground hover:text-foreground'
@@ -157,7 +157,7 @@ export function AnalyticsGeralTab({
             </button>
             <button
               onClick={() => setPriceChartMode('absolute')}
-              className={`px-2.5 py-1 rounded-lg font-bold transition-all ${
+              className={`min-w-0 px-2.5 py-1.5 sm:py-1 rounded-lg font-bold transition-all truncate text-center ${
                 priceChartMode === 'absolute'
                   ? 'bg-card text-foreground shadow-xs'
                   : 'text-muted-foreground hover:text-foreground'
@@ -409,7 +409,7 @@ export function AnalyticsGeralTab({
       </div>
 
       {/* MATRIZ COMPLETA DE PERFORMANCE POR ATIVO */}
-      <div className="p-5 rounded-3xl border border-border/50 bg-card shadow-xs space-y-4">
+      <div className="p-3.5 sm:p-5 rounded-3xl border border-border/50 bg-card shadow-xs space-y-4 min-w-0 overflow-hidden">
         <div>
           <h3 className="text-sm font-bold tracking-tight">
             Matriz Completa de Performance por Ativo
@@ -419,8 +419,8 @@ export function AnalyticsGeralTab({
           </p>
         </div>
 
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs whitespace-nowrap">
+        <div className="w-full max-w-full overflow-x-auto">
+          <table className="w-full text-left text-xs whitespace-nowrap tabular-nums">
             <thead className="bg-muted/40 text-muted-foreground border-b border-border/50">
               <tr>
                 <th className="sticky left-0 z-20 bg-card border-r border-border/40 px-3 py-2.5 font-semibold shadow-[2px_0_5px_-2px_rgba(0,0,0,0.1)]">

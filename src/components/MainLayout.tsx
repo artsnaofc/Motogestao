@@ -12,6 +12,7 @@ import { systemSettings } from '../lib/systemSettings';
 import { PWAInstallButton } from './PWAInstallButton';
 import { OfflineIndicator } from './OfflineIndicator';
 import { RouteLoadingFallback } from './RouteLoadingFallback';
+import { ErrorBoundary } from './ErrorBoundary';
 import { toast } from '@/lib/toast';
 
 export interface PageOption {
@@ -411,16 +412,18 @@ export function MainLayout({ children }: { children?: React.ReactNode }) {
         {/* Main Content Area (Dedicated mobile scroll container so bottom nav never detaches) */}
         <main
           id="main-scroll-container"
-          className="flex-1 min-h-0 overflow-y-auto overscroll-y-contain md:overflow-visible w-full md:pl-64 lg:pl-72 pb-1 md:pb-10 flex flex-col min-w-0"
+          className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-y-contain md:overflow-visible w-full md:pl-64 lg:pl-72 pb-1 md:pb-10 flex flex-col min-w-0"
         >
           <BroadcastBanner />
           <div className="flex-1 min-w-0 flex flex-col">
             {isRouteSwitching ? (
               <RouteLoadingFallback targetPath={location.pathname} />
             ) : (
-              <Suspense fallback={<RouteLoadingFallback targetPath={location.pathname} />}>
-                {children || <Outlet />}
-              </Suspense>
+              <ErrorBoundary key={location.pathname}>
+                <Suspense fallback={<RouteLoadingFallback targetPath={location.pathname} />}>
+                  {children || <Outlet />}
+                </Suspense>
+              </ErrorBoundary>
             )}
           </div>
         </main>

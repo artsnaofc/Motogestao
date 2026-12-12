@@ -7,6 +7,7 @@ import {
   getActiveRuleForDate,
   isOperationalCategory,
   isReserveOrNonOperatingTx,
+  isTransferToCashReserveTx,
 } from '../components/reserves/reserveUtils';
 import {
   getInvestmentTransactionNetAmount,
@@ -168,6 +169,7 @@ export function useHistoryMetrics({
     let opExpensePuro = 0;
     let perExpense = 0;
     let rawReserveAporte = 0;
+    let reserveTransferToCash = 0;
     let totalCompraInvestimento = 0;
     let totalVendaInvestimento = 0;
     let totalDividendosRecebidos = 0;
@@ -188,7 +190,8 @@ export function useHistoryMetrics({
         t.category === 'Resgate Reserva' ||
         t.category === 'Resgate de Reserva' ||
         (t as any).isReserveTx ||
-        (t as any).isReserveAporte
+        (t as any).isReserveAporte ||
+        isTransferToCashReserveTx(t)
       ) {
         return;
       }
@@ -212,7 +215,12 @@ export function useHistoryMetrics({
         const cat = (rt.category || '').toLowerCase().trim();
         const isPureResgateToCash =
           !rt.linked_investment_id &&
-          (!cat || cat === 'resgate' || cat === 'resgate reserva' || cat === 'resgate de reserva' || cat === 'outros');
+          (isTransferToCashReserveTx(rt) ||
+            !cat ||
+            cat === 'resgate' ||
+            cat === 'resgate reserva' ||
+            cat === 'resgate de reserva' ||
+            cat === 'outros');
         if (!isPureResgateToCash) {
           patrimonio -= Number(rt.amount);
         }
@@ -244,7 +252,10 @@ export function useHistoryMetrics({
         return;
       }
 
-      if (isTransferToCashTx(t)) return;
+      if (isTransferToCashTx(t)) {
+        if (t.type === 'expense') reserveTransferToCash += amount;
+        return;
+      }
 
       const isReserveUse =
         t.is_reserve_use ||
@@ -320,7 +331,7 @@ export function useHistoryMetrics({
       }
     });
 
-    reserveAporte = rawReserveAporte - reserveExpense;
+    reserveAporte = rawReserveAporte - reserveExpense - reserveTransferToCash;
     gastosPeriodo = opExpensePuro + perExpense;
     const standardExpense = opExpensePuro + perExpense + reserveAporte;
     const lucroLiquido = ganhosBrutos - standardExpense;

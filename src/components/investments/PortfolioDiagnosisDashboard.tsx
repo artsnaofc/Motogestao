@@ -84,79 +84,79 @@ export const PortfolioDiagnosisDashboard: React.FC<PortfolioDiagnosisDashboardPr
   }));
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 w-full min-w-0">
       {/* 1. Header & Overview KPIs */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-4">
         {/* Total Portfolio */}
-        <div className="bg-slate-900/80 border border-slate-800 rounded-2xl p-5 shadow-sm">
-          <div className="flex items-center justify-between text-slate-400 text-xs font-semibold uppercase tracking-wider mb-2">
-            <span>Patrimônio Total</span>
-            <Coins className="w-4 h-4 text-emerald-400" />
+        <div className="bg-slate-900/80 border border-slate-800 rounded-2xl p-3.5 sm:p-5 shadow-sm min-w-0 overflow-hidden">
+          <div className="flex items-center justify-between text-slate-400 text-[10px] sm:text-xs font-semibold uppercase tracking-wider mb-1.5 sm:mb-2 gap-1">
+            <span className="truncate">Patrimônio Total</span>
+            <Coins className="w-4 h-4 text-emerald-400 shrink-0" />
           </div>
-          <div className="text-2xl font-bold text-white tracking-tight">
+          <div className="text-lg sm:text-2xl font-bold font-mono tabular-nums text-white tracking-tight truncate">
             R$ {diagnosis.totalValue.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
           </div>
-          <div className="flex items-center gap-2 mt-2 text-xs">
-            <span className={`font-semibold flex items-center gap-0.5 ${diagnosis.totalGain >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
-              {diagnosis.totalGain >= 0 ? <TrendingUp className="w-3.5 h-3.5" /> : <TrendingDown className="w-3.5 h-3.5" />}
+          <div className="flex items-center gap-1.5 mt-2 text-[11px] sm:text-xs min-w-0 flex-wrap">
+            <span className={`font-semibold font-mono tabular-nums flex items-center gap-0.5 truncate ${diagnosis.totalGain >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
+              {diagnosis.totalGain >= 0 ? <TrendingUp className="w-3.5 h-3.5 shrink-0" /> : <TrendingDown className="w-3.5 h-3.5 shrink-0" />}
               {diagnosis.totalGain >= 0 ? '+' : ''}R$ {diagnosis.totalGain.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} ({diagnosis.totalGainPct.toFixed(2)}%)
             </span>
-            <span className="text-slate-500">lucro total</span>
+            <span className="text-slate-500 hidden sm:inline">lucro total</span>
           </div>
         </div>
 
         {/* Stocks Proportion */}
-        <div className="bg-slate-900/80 border border-slate-800 rounded-2xl p-5 shadow-sm">
-          <div className="flex items-center justify-between text-slate-400 text-xs font-semibold uppercase tracking-wider mb-2">
-            <span>Ações B3 ({diagnosis.stocksCount})</span>
-            <div className="w-2.5 h-2.5 rounded-full bg-sky-500" />
+        <div className="bg-slate-900/80 border border-slate-800 rounded-2xl p-3.5 sm:p-5 shadow-sm min-w-0 overflow-hidden">
+          <div className="flex items-center justify-between text-slate-400 text-[10px] sm:text-xs font-semibold uppercase tracking-wider mb-1.5 sm:mb-2 gap-1">
+            <span className="truncate">Ações B3 ({diagnosis.stocksCount})</span>
+            <div className="w-2.5 h-2.5 rounded-full bg-sky-500 shrink-0" />
           </div>
-          <div className="text-2xl font-bold text-white tracking-tight">
+          <div className="text-lg sm:text-2xl font-bold font-mono tabular-nums text-white tracking-tight truncate">
             R$ {diagnosis.stocksValue.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
           </div>
-          <div className="mt-2 flex items-center justify-between text-xs">
-            <div className="w-full bg-slate-800 rounded-full h-1.5 overflow-hidden mr-2">
+          <div className="mt-2 flex items-center justify-between text-xs gap-2">
+            <div className="w-full bg-slate-800 rounded-full h-1.5 overflow-hidden">
               <div 
                 className="bg-sky-500 h-full rounded-full transition-all duration-500"
                 style={{ width: `${Math.min(100, diagnosis.stocksPct)}%` }}
               />
             </div>
-            <span className="text-sky-400 font-bold whitespace-nowrap">{diagnosis.stocksPct.toFixed(1)}%</span>
+            <span className="text-sky-400 font-bold font-mono tabular-nums whitespace-nowrap">{diagnosis.stocksPct.toFixed(1)}%</span>
           </div>
         </div>
 
         {/* FIIs Proportion */}
-        <div className="bg-slate-900/80 border border-slate-800 rounded-2xl p-5 shadow-sm">
-          <div className="flex items-center justify-between text-slate-400 text-xs font-semibold uppercase tracking-wider mb-2">
-            <span>FIIs B3 ({diagnosis.fiisCount})</span>
-            <div className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
+        <div className="bg-slate-900/80 border border-slate-800 rounded-2xl p-3.5 sm:p-5 shadow-sm min-w-0 overflow-hidden">
+          <div className="flex items-center justify-between text-slate-400 text-[10px] sm:text-xs font-semibold uppercase tracking-wider mb-1.5 sm:mb-2 gap-1">
+            <span className="truncate">FIIs B3 ({diagnosis.fiisCount})</span>
+            <div className="w-2.5 h-2.5 rounded-full bg-emerald-500 shrink-0" />
           </div>
-          <div className="text-2xl font-bold text-white tracking-tight">
+          <div className="text-lg sm:text-2xl font-bold font-mono tabular-nums text-white tracking-tight truncate">
             R$ {diagnosis.fiisValue.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
           </div>
-          <div className="mt-2 flex items-center justify-between text-xs">
-            <div className="w-full bg-slate-800 rounded-full h-1.5 overflow-hidden mr-2">
+          <div className="mt-2 flex items-center justify-between text-xs gap-2">
+            <div className="w-full bg-slate-800 rounded-full h-1.5 overflow-hidden">
               <div 
                 className="bg-emerald-500 h-full rounded-full transition-all duration-500"
                 style={{ width: `${Math.min(100, diagnosis.fiisPct)}%` }}
               />
             </div>
-            <span className="text-emerald-400 font-bold whitespace-nowrap">{diagnosis.fiisPct.toFixed(1)}%</span>
+            <span className="text-emerald-400 font-bold font-mono tabular-nums whitespace-nowrap">{diagnosis.fiisPct.toFixed(1)}%</span>
           </div>
         </div>
 
         {/* Diversification Score (HHI) */}
-        <div className="bg-slate-900/80 border border-slate-800 rounded-2xl p-5 shadow-sm">
-          <div className="flex items-center justify-between text-slate-400 text-xs font-semibold uppercase tracking-wider mb-2">
-            <span>Score Diversificação</span>
-            <ShieldCheck className="w-4 h-4 text-indigo-400" />
+        <div className="bg-slate-900/80 border border-slate-800 rounded-2xl p-3.5 sm:p-5 shadow-sm min-w-0 overflow-hidden">
+          <div className="flex items-center justify-between text-slate-400 text-[10px] sm:text-xs font-semibold uppercase tracking-wider mb-1.5 sm:mb-2 gap-1">
+            <span className="truncate">Diversificação</span>
+            <ShieldCheck className="w-4 h-4 text-indigo-400 shrink-0" />
           </div>
-          <div className="flex items-baseline gap-2">
-            <span className="text-2xl font-bold text-white tracking-tight">
+          <div className="flex items-baseline gap-1.5 flex-wrap">
+            <span className="text-lg sm:text-2xl font-bold font-mono tabular-nums text-white tracking-tight">
               {diagnosis.diversificationScore}
             </span>
             <span className="text-xs text-slate-400">/ 100</span>
-            <span className={`ml-auto text-xs px-2 py-0.5 rounded-full font-bold ${
+            <span className={`ml-auto text-[10px] sm:text-xs px-2 py-0.5 rounded-full font-bold ${
               diagnosis.diversificationLevel === 'Excelente' ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30' :
               diagnosis.diversificationLevel === 'Boa' ? 'bg-sky-500/20 text-sky-300 border border-sky-500/30' :
               diagnosis.diversificationLevel === 'Moderada' ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30' :
@@ -165,14 +165,14 @@ export const PortfolioDiagnosisDashboard: React.FC<PortfolioDiagnosisDashboardPr
               {diagnosis.diversificationLevel}
             </span>
           </div>
-          <div className="text-[11px] text-slate-400 mt-2">
-            Índice HHI: {diagnosis.herfindahlIndex} {diagnosis.herfindahlIndex < 1500 ? '(Baixa concentração)' : '(Atenção a concentração)'}
+          <div className="text-[11px] text-slate-400 mt-2 truncate">
+            HHI: {diagnosis.herfindahlIndex} {diagnosis.herfindahlIndex < 1500 ? '(Baixa conc.)' : '(Atenção conc.)'}
           </div>
         </div>
       </div>
 
       {/* 2. Executive Diagnosis Summary Banner */}
-      <div className="bg-gradient-to-r from-slate-900 via-indigo-950/40 to-slate-900 border border-indigo-500/20 rounded-2xl p-5 shadow-sm">
+      <div className="bg-gradient-to-r from-slate-900 via-indigo-950/40 to-slate-900 border border-indigo-500/20 rounded-2xl p-3.5 sm:p-5 shadow-sm min-w-0 overflow-hidden">
         <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
           <div className="flex items-start gap-3.5">
             <div className="p-2.5 rounded-xl bg-indigo-500/10 border border-indigo-500/20 text-indigo-400 shrink-0 mt-0.5">
@@ -259,18 +259,18 @@ export const PortfolioDiagnosisDashboard: React.FC<PortfolioDiagnosisDashboardPr
       )}
 
       {/* 4. Visual Distribution & Concentration Matrix */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-6">
         {/* Macro Distribution Donut Chart */}
-        <div className="bg-slate-900/80 border border-slate-800 rounded-2xl p-5 shadow-sm flex flex-col justify-between">
+        <div className="bg-slate-900/80 border border-slate-800 rounded-2xl p-3.5 sm:p-5 shadow-sm flex flex-col justify-between min-w-0 overflow-hidden">
           <div>
             <h4 className="text-sm font-bold text-white flex items-center gap-2 mb-1">
-              <PieIcon className="w-4 h-4 text-sky-400" />
+              <PieIcon className="w-4 h-4 text-sky-400 shrink-0" />
               Alocação Macro por Classe
             </h4>
             <p className="text-xs text-slate-400">Distribuição patrimonial entre todas as classes</p>
           </div>
 
-          <div className="h-56 w-full flex items-center justify-center my-2">
+          <div className="h-56 w-full flex items-center justify-center my-2 min-w-0">
             {macroPieData.length > 0 ? (
               <ResponsiveContainer width="100%" height="100%">
                 <PieChart>
@@ -304,7 +304,7 @@ export const PortfolioDiagnosisDashboard: React.FC<PortfolioDiagnosisDashboardPr
                 <div className="w-3 h-3 rounded-full shrink-0" style={{ backgroundColor: entry.color }} />
                 <div className="min-w-0">
                   <div className="text-slate-400 text-[11px] truncate">{entry.name} ({entry.count})</div>
-                  <div className="font-bold text-white">{entry.pct.toFixed(1)}%</div>
+                  <div className="font-bold font-mono tabular-nums text-white">{entry.pct.toFixed(1)}%</div>
                 </div>
               </div>
             ))}
@@ -312,22 +312,22 @@ export const PortfolioDiagnosisDashboard: React.FC<PortfolioDiagnosisDashboardPr
         </div>
 
         {/* Detailed Breakdown Tabs (Assets, Sectors, Segments, Issuers) */}
-        <div className="lg:col-span-2 bg-slate-900/80 border border-slate-800 rounded-2xl p-5 shadow-sm flex flex-col justify-between">
-          <div>
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
-              <div>
+        <div className="lg:col-span-2 bg-slate-900/80 border border-slate-800 rounded-2xl p-3.5 sm:p-5 shadow-sm flex flex-col justify-between min-w-0 overflow-hidden">
+          <div className="min-w-0">
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 mb-4 min-w-0">
+              <div className="min-w-0">
                 <h4 className="text-sm font-bold text-white flex items-center gap-2">
-                  <BarChart3 className="w-4 h-4 text-emerald-400" />
+                  <BarChart3 className="w-4 h-4 text-emerald-400 shrink-0" />
                   Matriz de Concentração da Carteira
                 </h4>
                 <p className="text-xs text-slate-400">Acompanhe a exposição por múltiplos eixos</p>
               </div>
 
               {/* Concentration Switcher */}
-              <div className="flex items-center gap-1 bg-slate-950 p-1 rounded-xl border border-slate-800">
+              <div className="grid grid-cols-2 sm:flex items-center gap-1 bg-slate-950 p-1 rounded-xl border border-slate-800 w-full lg:w-auto min-w-0">
                 <button
                   onClick={() => setActiveConcentrationTab('assets')}
-                  className={`px-2.5 py-1 text-xs font-semibold rounded-lg transition-all ${
+                  className={`min-w-0 px-2.5 py-1.5 text-[11px] sm:text-xs font-semibold rounded-lg transition-all truncate text-center ${
                     activeConcentrationTab === 'assets' ? 'bg-slate-800 text-white shadow' : 'text-slate-400 hover:text-white'
                   }`}
                 >
@@ -335,7 +335,7 @@ export const PortfolioDiagnosisDashboard: React.FC<PortfolioDiagnosisDashboardPr
                 </button>
                 <button
                   onClick={() => setActiveConcentrationTab('sectors')}
-                  className={`px-2.5 py-1 text-xs font-semibold rounded-lg transition-all ${
+                  className={`min-w-0 px-2.5 py-1.5 text-[11px] sm:text-xs font-semibold rounded-lg transition-all truncate text-center ${
                     activeConcentrationTab === 'sectors' ? 'bg-slate-800 text-white shadow' : 'text-slate-400 hover:text-white'
                   }`}
                 >
@@ -343,7 +343,7 @@ export const PortfolioDiagnosisDashboard: React.FC<PortfolioDiagnosisDashboardPr
                 </button>
                 <button
                   onClick={() => setActiveConcentrationTab('segments')}
-                  className={`px-2.5 py-1 text-xs font-semibold rounded-lg transition-all ${
+                  className={`min-w-0 px-2.5 py-1.5 text-[11px] sm:text-xs font-semibold rounded-lg transition-all truncate text-center ${
                     activeConcentrationTab === 'segments' ? 'bg-slate-800 text-white shadow' : 'text-slate-400 hover:text-white'
                   }`}
                 >
@@ -351,7 +351,7 @@ export const PortfolioDiagnosisDashboard: React.FC<PortfolioDiagnosisDashboardPr
                 </button>
                 <button
                   onClick={() => setActiveConcentrationTab('issuers')}
-                  className={`px-2.5 py-1 text-xs font-semibold rounded-lg transition-all ${
+                  className={`min-w-0 px-2.5 py-1.5 text-[11px] sm:text-xs font-semibold rounded-lg transition-all truncate text-center ${
                     activeConcentrationTab === 'issuers' ? 'bg-slate-800 text-white shadow' : 'text-slate-400 hover:text-white'
                   }`}
                 >
@@ -363,23 +363,23 @@ export const PortfolioDiagnosisDashboard: React.FC<PortfolioDiagnosisDashboardPr
             {/* List Table for Selected Concentration */}
             <div className="space-y-2.5 max-h-64 overflow-y-auto pr-1">
               {activeConcentrationTab === 'assets' && diagnosis.topAssetConcentrations.map((item) => (
-                <div key={item.name} className="flex items-center justify-between p-2.5 rounded-xl bg-slate-950/60 border border-slate-800/80 hover:border-slate-700 transition-all text-xs">
-                  <div className="flex items-center gap-2.5">
-                    <span className="font-bold text-white">{item.name}</span>
+                <div key={item.name} className="flex items-center justify-between p-2.5 rounded-xl bg-slate-950/60 border border-slate-800/80 hover:border-slate-700 transition-all text-xs gap-2 min-w-0">
+                  <div className="flex items-center gap-2 min-w-0 flex-1">
+                    <span className="font-bold text-white truncate">{item.name}</span>
                     {item.status === 'danger' && (
-                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-300 font-bold border border-rose-500/30">
+                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-300 font-bold border border-rose-500/30 shrink-0">
                         Concentrado
                       </span>
                     )}
                   </div>
-                  <div className="flex items-center gap-4">
+                  <div className="flex items-center gap-4 shrink-0">
                     <div className="w-28 bg-slate-800 rounded-full h-2 overflow-hidden hidden sm:block">
                       <div 
                         className={`h-full rounded-full ${item.status === 'danger' ? 'bg-rose-500' : item.status === 'warning' ? 'bg-amber-500' : 'bg-sky-500'}`}
                         style={{ width: `${Math.min(100, item.percentage * 3)}%` }}
                       />
                     </div>
-                    <div className="text-right">
+                    <div className="text-right font-mono tabular-nums">
                       <span className="font-bold text-white">{item.percentage.toFixed(1)}%</span>
                       <span className="text-slate-500 text-[10px] block">R$ {item.value.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</span>
                     </div>
@@ -388,13 +388,13 @@ export const PortfolioDiagnosisDashboard: React.FC<PortfolioDiagnosisDashboardPr
               ))}
 
               {activeConcentrationTab === 'sectors' && diagnosis.sectorConcentrations.map((item) => (
-                <div key={item.name} className="flex items-center justify-between p-2.5 rounded-xl bg-slate-950/60 border border-slate-800/80 hover:border-slate-700 transition-all text-xs">
-                  <div>
-                    <span className="font-bold text-white">{item.name}</span>
-                    <span className="text-slate-500 text-[10px] block truncate max-w-xs">{item.tickers.join(', ')}</span>
+                <div key={item.name} className="flex items-center justify-between p-2.5 rounded-xl bg-slate-950/60 border border-slate-800/80 hover:border-slate-700 transition-all text-xs gap-2 min-w-0">
+                  <div className="min-w-0 flex-1 pr-2">
+                    <span className="font-bold text-white block truncate">{item.name}</span>
+                    <span className="text-slate-500 text-[10px] block truncate">{item.tickers.join(', ')}</span>
                   </div>
-                  <div className="flex items-center gap-4">
-                    <div className="text-right">
+                  <div className="flex items-center gap-4 shrink-0">
+                    <div className="text-right font-mono tabular-nums">
                       <span className="font-bold text-white">{item.percentage.toFixed(1)}%</span>
                       <span className="text-slate-500 text-[10px] block">R$ {item.value.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</span>
                     </div>
@@ -403,12 +403,12 @@ export const PortfolioDiagnosisDashboard: React.FC<PortfolioDiagnosisDashboardPr
               ))}
 
               {activeConcentrationTab === 'segments' && diagnosis.segmentConcentrations.map((item) => (
-                <div key={item.name} className="flex items-center justify-between p-2.5 rounded-xl bg-slate-950/60 border border-slate-800/80 hover:border-slate-700 transition-all text-xs">
-                  <div>
-                    <span className="font-bold text-white">{item.name}</span>
-                    <span className="text-slate-500 text-[10px] block truncate max-w-xs">{item.tickers.join(', ')}</span>
+                <div key={item.name} className="flex items-center justify-between p-2.5 rounded-xl bg-slate-950/60 border border-slate-800/80 hover:border-slate-700 transition-all text-xs gap-2 min-w-0">
+                  <div className="min-w-0 flex-1 pr-2">
+                    <span className="font-bold text-white block truncate">{item.name}</span>
+                    <span className="text-slate-500 text-[10px] block truncate">{item.tickers.join(', ')}</span>
                   </div>
-                  <div className="text-right">
+                  <div className="text-right font-mono tabular-nums shrink-0">
                     <span className="font-bold text-white">{item.percentage.toFixed(1)}%</span>
                     <span className="text-slate-500 text-[10px] block">R$ {item.value.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</span>
                   </div>
@@ -416,12 +416,12 @@ export const PortfolioDiagnosisDashboard: React.FC<PortfolioDiagnosisDashboardPr
               ))}
 
               {activeConcentrationTab === 'issuers' && diagnosis.issuerConcentrations.map((item) => (
-                <div key={item.name} className="flex items-center justify-between p-2.5 rounded-xl bg-slate-950/60 border border-slate-800/80 hover:border-slate-700 transition-all text-xs">
-                  <div>
-                    <span className="font-bold text-white">{item.name}</span>
-                    <span className="text-slate-500 text-[10px] block truncate max-w-xs">{item.tickers.join(', ')}</span>
+                <div key={item.name} className="flex items-center justify-between p-2.5 rounded-xl bg-slate-950/60 border border-slate-800/80 hover:border-slate-700 transition-all text-xs gap-2 min-w-0">
+                  <div className="min-w-0 flex-1 pr-2">
+                    <span className="font-bold text-white block truncate">{item.name}</span>
+                    <span className="text-slate-500 text-[10px] block truncate">{item.tickers.join(', ')}</span>
                   </div>
-                  <div className="text-right">
+                  <div className="text-right font-mono tabular-nums shrink-0">
                     <span className="font-bold text-white">{item.percentage.toFixed(1)}%</span>
                     <span className="text-slate-500 text-[10px] block">R$ {item.value.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</span>
                   </div>

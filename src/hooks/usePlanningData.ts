@@ -46,7 +46,7 @@ import {
   setTxTimeEntry,
 } from '../lib/timeUtils';
 import { getTodayLocalDateStr } from '../lib/utils';
-import { findMatchingReserveForExpense } from '../components/reserves/reserveUtils';
+import { findMatchingReserveForExpense, isTransferToCashReserveTx } from '../components/reserves/reserveUtils';
 import {
   buildMonthSummaryText,
   computeDailyCashflowProjection,
@@ -387,7 +387,8 @@ export function usePlanningData({
         t.category === 'Resgate Reserva' ||
         t.category === 'Resgate de Reserva' ||
         (t as any).isReserveTx ||
-        (t as any).isReserveAporte
+        (t as any).isReserveAporte ||
+        isTransferToCashReserveTx(t)
       ) {
         return;
       }
@@ -411,7 +412,12 @@ export function usePlanningData({
         const cat = (rt.category || '').toLowerCase().trim();
         const isPureResgateToCash =
           !rt.linked_investment_id &&
-          (!cat || cat === 'resgate' || cat === 'resgate reserva' || cat === 'resgate de reserva' || cat === 'outros');
+          (isTransferToCashReserveTx(rt) ||
+            !cat ||
+            cat === 'resgate' ||
+            cat === 'resgate reserva' ||
+            cat === 'resgate de reserva' ||
+            cat === 'outros');
         if (!isPureResgateToCash) {
           rawNet -= Number(rt.amount) || 0;
         }
@@ -433,7 +439,8 @@ export function usePlanningData({
       if (
         t.category === 'Aporte Reserva' ||
         t.category === 'Resgate Reserva' ||
-        t.category === 'Resgate de Reserva'
+        t.category === 'Resgate de Reserva' ||
+        isTransferToCashReserveTx(t)
       ) {
         return;
       }

@@ -28,6 +28,7 @@ import {
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Transaction, UserSettings, Reserve } from '../types';
+import { isTransferToCashReserveTx } from './reserves/reserveUtils';
 import { downloadExecutiveReportPDF } from '../lib/executiveReportPdfGenerator';
 import { format, parseISO, startOfMonth, endOfMonth, isWithinInterval, subMonths } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
@@ -182,6 +183,8 @@ export const ExecutiveReportModal: React.FC<ExecutiveReportModalProps> = ({
       if (categoriesWithKm.includes(t.category) && t.end_km && t.start_km && t.end_km >= t.start_km) {
         totalKm += (t.end_km - t.start_km);
       }
+
+      if (isTransferToCashReserveTx(t)) return;
 
       if (t.type === 'income') {
         // Exclude internal transfers/reserve resgates if marked

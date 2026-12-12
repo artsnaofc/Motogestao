@@ -110,49 +110,49 @@ export function InvestmentPortfolioTab({
   analyticsTicker,
 }: InvestmentPortfolioTabProps) {
   return (
-    <div className="space-y-6">
+    <div className="space-y-5 sm:space-y-6 w-full min-w-0">
       {/* ROW 1: TOTAL INVESTED, CURRENT VALUE, PROJECTED YIELD, YIELD ON COST */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3.5">
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-2.5 sm:gap-3.5">
         {/* Total Investido */}
-        <div className="p-4 rounded-2xl bg-card border border-border/50 flex flex-col justify-between shadow-2xs">
-          <div className="flex items-center justify-between">
-            <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">
+        <div className="p-3 sm:p-4 rounded-2xl bg-card border border-border/50 flex flex-col justify-between shadow-2xs min-w-0">
+          <div className="flex items-center justify-between gap-1.5 min-w-0">
+            <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider truncate">
               Total Investido
             </span>
-            <Wallet className="w-4 h-4 text-muted-foreground/80" />
+            <Wallet className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-muted-foreground/80 shrink-0" />
           </div>
-          <div className="mt-2">
-            <p className="text-xl font-black tracking-tight text-foreground">
+          <div className="mt-2 min-w-0">
+            <p className="text-base sm:text-xl font-black tracking-tight text-foreground font-mono tabular-nums truncate">
               {formatCurrency(totalInvested)}
             </p>
-            <p className="text-[10px] text-muted-foreground font-medium mt-0.5">
+            <p className="text-[10px] text-muted-foreground font-medium mt-0.5 leading-snug">
               Custo de aquisição em carteira.
             </p>
           </div>
         </div>
 
         {/* Saldo Atual / Patrimônio */}
-        <div className="p-4 rounded-2xl bg-card border border-border/50 flex flex-col justify-between shadow-2xs">
-          <div className="flex items-center justify-between">
-            <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">
-              Patrimônio em Ativos
+        <div className="p-3 sm:p-4 rounded-2xl bg-card border border-border/50 flex flex-col justify-between shadow-2xs min-w-0">
+          <div className="flex items-center justify-between gap-1.5 min-w-0">
+            <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider truncate">
+              Patrimônio
             </span>
-            <Activity className="w-4 h-4 text-primary" />
+            <Activity className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-primary shrink-0" />
           </div>
-          <div className="mt-2">
-            <p className="text-xl font-black tracking-tight text-foreground">
+          <div className="mt-2 min-w-0">
+            <p className="text-base sm:text-xl font-black tracking-tight text-foreground font-mono tabular-nums truncate">
               {formatCurrency(currentPortfolioValue)}
             </p>
-            <p className="text-[10px] text-muted-foreground font-medium mt-0.5">
+            <p className="text-[10px] text-muted-foreground font-medium mt-0.5 leading-snug">
               Valor a mercado atualizado.
             </p>
           </div>
         </div>
 
         {/* Dividend Yield Projetado */}
-        <div className="p-4 rounded-2xl bg-card border border-border/50 flex flex-col justify-between shadow-2xs">
-          <div className="flex items-center justify-between">
-            <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">
+        <div className="p-3 sm:p-4 rounded-2xl bg-card border border-border/50 flex flex-col justify-between shadow-2xs min-w-0">
+          <div className="flex items-center justify-between gap-1 min-w-0 flex-wrap">
+            <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider truncate">
               DY Projetado
             </span>
             <button
@@ -166,61 +166,61 @@ export function InvestmentPortfolioTab({
               className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-amber-500/10 text-amber-600 dark:text-amber-400 hover:bg-amber-500/20 transition-all border border-amber-500/20 cursor-pointer shrink-0"
               title="Clique para alternar entre simular usando apenas Recebidos ou Recebidos + Provisionados"
             >
-              {dividendAnalysisMode === 'include_provisioned' ? 'Base: + Provis.' : 'Base: Recebidos'}
+              {dividendAnalysisMode === 'include_provisioned' ? '+ Provis.' : 'Recebidos'}
             </button>
           </div>
-          <div className="mt-2">
-            <p className="text-xl font-black tracking-tight text-amber-500">
+          <div className="mt-2 min-w-0">
+            <p className="text-base sm:text-xl font-black tracking-tight text-amber-500 font-mono tabular-nums truncate">
               {portfolioProjections.portfolioProjectedDividendYield.toFixed(2)}%{' '}
-              <span className="text-xs font-semibold text-muted-foreground">a.a.</span>
+              <span className="text-[11px] sm:text-xs font-semibold text-muted-foreground">a.a.</span>
             </p>
-            <p className="text-[10px] text-muted-foreground font-medium mt-0.5">
-              Projeção histórica: {formatCurrency(portfolioProjections.totalProjectedAnnualIncome)}/ano •{' '}
+            <p className="text-[10px] text-muted-foreground font-medium mt-0.5 leading-snug">
+              {formatCurrency(portfolioProjections.totalProjectedAnnualIncome)}/ano •{' '}
               {formatCurrency(portfolioProjections.totalProjectedMonthlyIncome)}/mês
             </p>
           </div>
         </div>
 
         {/* Yield on Cost */}
-        <div className="p-4 rounded-2xl bg-amber-500/[0.04] border border-amber-500/20 flex flex-col justify-between shadow-2xs">
-          <div className="flex items-center justify-between">
-            <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">
-              Yield on Cost (YoC)
+        <div className="p-3 sm:p-4 rounded-2xl bg-amber-500/[0.04] border border-amber-500/20 flex flex-col justify-between shadow-2xs min-w-0">
+          <div className="flex items-center justify-between gap-1.5 min-w-0">
+            <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider truncate">
+              Yield on Cost
             </span>
-            <DollarSign className="w-4 h-4 text-amber-500" />
+            <DollarSign className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-amber-500 shrink-0" />
           </div>
-          <div className="mt-2">
-            <p className="text-xl font-black tracking-tight text-amber-600 dark:text-amber-400">
+          <div className="mt-2 min-w-0">
+            <p className="text-base sm:text-xl font-black tracking-tight text-amber-600 dark:text-amber-400 font-mono tabular-nums truncate">
               {formatPercent(overallYieldOnCost)}
             </p>
-            <p className="text-[10px] text-muted-foreground font-medium mt-0.5">
+            <p className="text-[10px] text-muted-foreground font-medium mt-0.5 leading-snug">
               {formatCurrency(divTotals.considered)} em proventos{' '}
-              {dividendAnalysisMode === 'include_provisioned' ? '(c/ provisionados)' : '(recebidos)'}.
+              {dividendAnalysisMode === 'include_provisioned' ? '(c/ provis.)' : '(receb.)'}.
             </p>
           </div>
         </div>
       </div>
 
       {/* ROW 2: TWR, TIR, GANHO DE CAPITAL, RETORNO TOTAL */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3.5">
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-2.5 sm:gap-3.5">
         {/* TWR */}
-        <div className="p-4 rounded-2xl bg-indigo-500/[0.04] border border-indigo-500/20 flex flex-col justify-between relative group shadow-2xs">
-          <div className="flex items-center justify-between">
-            <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider flex items-center gap-1">
-              TWR (Retorno Temporal)
+        <div className="p-3 sm:p-4 rounded-2xl bg-indigo-500/[0.04] border border-indigo-500/20 flex flex-col justify-between relative group shadow-2xs min-w-0">
+          <div className="flex items-center justify-between gap-1 min-w-0">
+            <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider flex items-center gap-1 min-w-0 truncate">
+              <span className="truncate">TWR (Temporal)</span>
               <button
                 type="button"
                 onClick={() => setShowTooltipInfo(showTooltipInfo === 'twr' ? null : 'twr')}
-                className="text-muted-foreground/70 hover:text-indigo-500 transition-colors cursor-pointer"
+                className="text-muted-foreground/70 hover:text-indigo-500 transition-colors cursor-pointer shrink-0"
               >
                 <Info className="w-3 h-3" />
               </button>
             </span>
-            <Percent className="w-4 h-4 text-indigo-500" />
+            <Percent className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-indigo-500 shrink-0" />
           </div>
-          <div className="mt-2">
+          <div className="mt-2 min-w-0">
             <p
-              className={`text-xl font-black tracking-tight ${
+              className={`text-base sm:text-xl font-black tracking-tight font-mono tabular-nums truncate ${
                 performanceMetrics.twrPercent >= 0
                   ? 'text-indigo-600 dark:text-indigo-400'
                   : 'text-rose-500'
@@ -228,7 +228,7 @@ export function InvestmentPortfolioTab({
             >
               {formatPercent(performanceMetrics.twrPercent)}
             </p>
-            <p className="text-[10px] text-muted-foreground font-medium mt-0.5">
+            <p className="text-[10px] text-muted-foreground font-medium mt-0.5 leading-snug">
               Crescimento real sem ruído de aportes.
             </p>
           </div>
@@ -250,23 +250,23 @@ export function InvestmentPortfolioTab({
               : performanceMetrics.tirAnnualPercent;
 
           return (
-            <div className="p-4 rounded-2xl bg-emerald-500/[0.04] border border-emerald-500/20 flex flex-col justify-between relative group shadow-2xs">
-              <div className="flex items-center justify-between">
-                <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider flex items-center gap-1">
-                  TIR / IRR {effectiveMode === 'period' ? '(Período)' : '(Anualizada)'}
+            <div className="p-3 sm:p-4 rounded-2xl bg-emerald-500/[0.04] border border-emerald-500/20 flex flex-col justify-between relative group shadow-2xs min-w-0">
+              <div className="flex items-center justify-between gap-1 min-w-0">
+                <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider flex items-center gap-1 min-w-0 truncate">
+                  <span className="truncate">TIR {effectiveMode === 'period' ? '(Período)' : '(Anual)'}</span>
                   <button
                     type="button"
                     onClick={() => setShowTooltipInfo(showTooltipInfo === 'tir' ? null : 'tir')}
-                    className="text-muted-foreground/70 hover:text-emerald-500 transition-colors cursor-pointer"
+                    className="text-muted-foreground/70 hover:text-emerald-500 transition-colors cursor-pointer shrink-0"
                   >
                     <Info className="w-3 h-3" />
                   </button>
                 </span>
-                <Award className="w-4 h-4 text-emerald-500" />
+                <Award className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-emerald-500 shrink-0" />
               </div>
-              <div className="mt-2">
+              <div className="mt-2 min-w-0">
                 <p
-                  className={`text-xl font-black tracking-tight ${
+                  className={`text-base sm:text-xl font-black tracking-tight font-mono tabular-nums truncate ${
                     (activeTirVal ?? 0) >= 0
                       ? 'text-emerald-600 dark:text-emerald-400'
                       : 'text-rose-500'
@@ -276,14 +276,14 @@ export function InvestmentPortfolioTab({
                     ? `${formatPercent(activeTirVal)}${effectiveMode === 'period' ? '' : ' a.a.'}`
                     : 'N/A'}
                 </p>
-                <p className="text-[10px] text-muted-foreground font-medium mt-0.5">
+                <p className="text-[10px] text-muted-foreground font-medium mt-0.5 leading-snug">
                   {effectiveMode === 'period'
                     ? `Taxa no período (${performanceMetrics.daysElapsed}d)`
                     : `Anualizada (${performanceMetrics.yearsElapsed.toFixed(1)} anos)`}
                 </p>
 
                 {/* Quick Mode Toggle */}
-                <div className="flex items-center gap-1 mt-2 pt-1 border-t border-border/30">
+                <div className="flex items-center flex-wrap gap-1 mt-2 pt-1 border-t border-border/30">
                   <button
                     type="button"
                     onClick={() => setTirMode('dynamic')}
@@ -333,101 +333,101 @@ export function InvestmentPortfolioTab({
         })()}
 
         {/* Ganho de Capital */}
-        <div className="p-4 rounded-2xl bg-sky-500/[0.04] border border-sky-500/20 flex flex-col justify-between shadow-2xs">
-          <div className="flex items-center justify-between">
-            <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">
+        <div className="p-3 sm:p-4 rounded-2xl bg-sky-500/[0.04] border border-sky-500/20 flex flex-col justify-between shadow-2xs min-w-0">
+          <div className="flex items-center justify-between gap-1.5 min-w-0">
+            <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider truncate">
               Ganho de Capital
             </span>
-            <TrendingUp className="w-4 h-4 text-sky-500" />
+            <TrendingUp className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-sky-500 shrink-0" />
           </div>
-          <div className="mt-2">
+          <div className="mt-2 min-w-0">
             <p
-              className={`text-xl font-black tracking-tight ${
+              className={`text-base sm:text-xl font-black tracking-tight font-mono tabular-nums truncate ${
                 totalCapitalGain >= 0 ? 'text-sky-600 dark:text-sky-400' : 'text-rose-500'
               }`}
             >
               {formatCurrency(totalCapitalGain)}
             </p>
-            <p className="text-[10px] text-muted-foreground font-medium mt-0.5">
-              {formatPercent(capitalGainPercent)} sobre o valor investido.
+            <p className="text-[10px] text-muted-foreground font-medium mt-0.5 leading-snug">
+              {formatPercent(capitalGainPercent)} sobre o investido.
             </p>
           </div>
         </div>
 
         {/* Retorno Total da Carteira */}
-        <div className="p-4 rounded-2xl border border-border/50 bg-card shadow-xs flex flex-col justify-between relative overflow-hidden group">
-          <div className="flex items-center justify-between">
-            <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">
-              Retorno Total da Carteira
+        <div className="p-3 sm:p-4 rounded-2xl border border-border/50 bg-card shadow-xs flex flex-col justify-between relative overflow-hidden group min-w-0">
+          <div className="flex items-center justify-between gap-1.5 min-w-0">
+            <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider truncate">
+              Retorno Total
             </span>
-            <Award className="w-4 h-4 text-emerald-500" />
+            <Award className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-emerald-500 shrink-0" />
           </div>
-          <div className="mt-2">
+          <div className="mt-2 min-w-0">
             <p
-              className={`text-xl font-black tracking-tight ${
+              className={`text-base sm:text-xl font-black tracking-tight font-mono tabular-nums truncate ${
                 totalReturnWithDividends >= 0 ? 'text-emerald-500' : 'text-rose-500'
               }`}
             >
               {formatCurrency(totalReturnWithDividends)}
             </p>
-            <p className="text-[10px] font-bold text-emerald-600 dark:text-emerald-400 mt-0.5">
-              Lucro: {formatPercent(totalReturnPercent)} • Total em proventos
+            <p className="text-[10px] font-bold text-emerald-600 dark:text-emerald-400 mt-0.5 leading-snug">
+              Lucro: {formatPercent(totalReturnPercent)} c/ proventos
             </p>
           </div>
         </div>
       </div>
 
       {/* SUB-MODULES NAVIGATION TABS */}
-      <div className="flex p-1.5 bg-muted/40 rounded-2xl border border-border/40 w-full overflow-x-auto scrollbar-none gap-1">
+      <div className="grid grid-cols-3 sm:flex p-1 sm:p-1.5 bg-muted/40 rounded-2xl border border-border/40 w-full min-w-0 gap-1">
         <button
           onClick={() => setCarteiraSubTab('carteira')}
-          className={`flex-1 min-w-[130px] px-3.5 py-2 text-xs font-bold rounded-xl transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+          className={`min-w-0 sm:flex-1 px-2 sm:px-3.5 py-2 text-[11px] sm:text-xs font-bold rounded-xl transition-all flex items-center justify-center gap-1 sm:gap-1.5 cursor-pointer ${
             carteiraSubTab === 'carteira'
               ? 'bg-card text-foreground shadow-xs border border-border/50'
               : 'text-muted-foreground hover:text-foreground'
           }`}
         >
-          <Briefcase className="w-3.5 h-3.5 text-primary" />
-          Minha Carteira
+          <Briefcase className="w-3.5 h-3.5 text-primary shrink-0" />
+          <span className="truncate">Carteira</span>
         </button>
 
         <button
           onClick={() => setCarteiraSubTab('geral')}
-          className={`flex-1 min-w-[120px] px-3.5 py-2 text-xs font-bold rounded-xl transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+          className={`min-w-0 sm:flex-1 px-2 sm:px-3.5 py-2 text-[11px] sm:text-xs font-bold rounded-xl transition-all flex items-center justify-center gap-1 sm:gap-1.5 cursor-pointer ${
             carteiraSubTab === 'geral'
               ? 'bg-card text-foreground shadow-xs border border-border/50'
               : 'text-muted-foreground hover:text-foreground'
           }`}
         >
-          <Sparkles className="w-3.5 h-3.5 text-primary" />
-          Geral & Visão
+          <Sparkles className="w-3.5 h-3.5 text-primary shrink-0" />
+          <span className="truncate">Visão Geral</span>
         </button>
 
         <button
           onClick={() => setCarteiraSubTab('alocacao')}
-          className={`flex-1 min-w-[120px] px-3.5 py-2 text-xs font-bold rounded-xl transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+          className={`min-w-0 sm:flex-1 px-2 sm:px-3.5 py-2 text-[11px] sm:text-xs font-bold rounded-xl transition-all flex items-center justify-center gap-1 sm:gap-1.5 cursor-pointer ${
             carteiraSubTab === 'alocacao'
               ? 'bg-card text-foreground shadow-xs border border-border/50'
               : 'text-muted-foreground hover:text-foreground'
           }`}
         >
-          <PieIcon className="w-3.5 h-3.5 text-indigo-500" />
-          Alocação
+          <PieIcon className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
+          <span className="truncate">Alocação</span>
         </button>
       </div>
 
       {/* DYNAMIC MODULE CONTENTS */}
       {carteiraSubTab === 'carteira' ? (
-        <div className="space-y-6">
+        <div className="space-y-5 sm:space-y-6 w-full min-w-0">
           {/* ALLOCATION PROGRESS BAR */}
           {allocationBreakdown.length > 0 && (
-            <div className="p-4 rounded-2xl border border-border/50 bg-card shadow-xs space-y-2.5">
-              <div className="flex items-center justify-between text-xs font-bold">
-                <span className="text-muted-foreground flex items-center gap-1.5">
-                  <PieIcon className="w-3.5 h-3.5 text-primary" />
-                  Alocação por Classe de Ativo (Clique para filtrar)
+            <div className="p-3.5 sm:p-4 rounded-2xl border border-border/50 bg-card shadow-xs space-y-2.5 w-full min-w-0">
+              <div className="flex items-center justify-between gap-2 flex-wrap text-xs font-bold">
+                <span className="text-muted-foreground flex items-center gap-1.5 min-w-0">
+                  <PieIcon className="w-3.5 h-3.5 text-primary shrink-0" />
+                  <span className="truncate">Alocação por Classe (Clique para filtrar)</span>
                 </span>
-                <span className="text-foreground">{positions.length} posições ativas</span>
+                <span className="text-foreground shrink-0 tabular-nums">{positions.length} posições ativas</span>
               </div>
 
               {/* Multi-segment bar */}
@@ -511,21 +511,21 @@ export function InvestmentPortfolioTab({
           )}
 
           {/* CONTROLS: SEARCH, FILTER, SORT, VIEW TOGGLE */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="flex items-center gap-2 flex-1 max-w-md">
-              <div className="relative flex-1">
-                <Search className="w-4 h-4 text-muted-foreground absolute left-3 top-2.5" />
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 w-full min-w-0">
+            <div className="flex flex-col sm:flex-row sm:items-center gap-2 w-full sm:flex-1 sm:max-w-md min-w-0">
+              <div className="relative flex-1 min-w-0">
+                <Search className="w-4 h-4 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
                   value={portfolioSearch}
                   onChange={(e) => setPortfolioSearch(e.target.value)}
-                  placeholder="Buscar por ticker (Ex: PETR4, MXRF11)..."
-                  className="w-full bg-card border border-border/50 rounded-xl pl-9 pr-3 py-2 text-xs font-medium focus:outline-none focus:ring-2 focus:ring-primary/20 transition-all min-h-[40px]"
+                  placeholder="Buscar ticker (Ex: PETR4)..."
+                  className="w-full min-w-0 bg-card border border-border/50 rounded-xl pl-9 pr-8 py-2 text-xs font-medium focus:outline-none focus:ring-2 focus:ring-primary/20 transition-all h-10"
                 />
                 {portfolioSearch && (
                   <button
                     onClick={() => setPortfolioSearch('')}
-                    className="absolute right-3 top-2.5 text-muted-foreground hover:text-foreground"
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
                   >
                     <X className="w-3.5 h-3.5" />
                   </button>
@@ -535,7 +535,7 @@ export function InvestmentPortfolioTab({
               <select
                 value={portfolioTypeFilter}
                 onChange={(e) => setPortfolioTypeFilter(e.target.value)}
-                className="bg-card border border-border/50 rounded-xl px-3 py-2 text-xs font-bold text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/20 transition-all min-h-[40px]"
+                className="w-full sm:w-auto min-w-0 bg-card border border-border/50 rounded-xl px-3 py-2 text-xs font-bold text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/20 transition-all h-10"
               >
                 <option value="all">Todas as Classes</option>
                 {ASSET_CLASS_OPTIONS.map((opt) => (
@@ -546,13 +546,13 @@ export function InvestmentPortfolioTab({
               </select>
             </div>
 
-            <div className="flex items-center gap-2 shrink-0">
-              <div className="flex items-center gap-1.5">
-                <ArrowUpDown className="w-3.5 h-3.5 text-muted-foreground" />
+            <div className="flex items-center justify-between sm:justify-end gap-2 w-full sm:w-auto min-w-0">
+              <div className="flex items-center gap-1.5 flex-1 sm:flex-none min-w-0">
+                <ArrowUpDown className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
                 <select
                   value={portfolioSort}
                   onChange={(e) => setPortfolioSort(e.target.value as any)}
-                  className="bg-card border border-border/50 rounded-xl px-3 py-2 text-xs font-bold text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/20 transition-all"
+                  className="w-full sm:w-auto min-w-0 bg-card border border-border/50 rounded-xl px-2.5 sm:px-3 py-2 text-xs font-bold text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/20 transition-all h-10"
                 >
                   <option value="value_desc">Maior Valor</option>
                   <option value="value_asc">Menor Valor</option>
@@ -563,10 +563,10 @@ export function InvestmentPortfolioTab({
                 </select>
               </div>
 
-              <div className="flex p-0.5 bg-muted/40 rounded-xl border border-border/40">
+              <div className="flex p-0.5 bg-muted/40 rounded-xl border border-border/40 shrink-0">
                 <button
                   onClick={() => setPortfolioViewMode('grid')}
-                  className={`p-1.5 rounded-lg transition-all ${
+                  className={`p-2 sm:p-1.5 rounded-lg transition-all ${
                     portfolioViewMode === 'grid'
                       ? 'bg-card text-foreground shadow-2xs'
                       : 'text-muted-foreground hover:text-foreground'
@@ -577,7 +577,7 @@ export function InvestmentPortfolioTab({
                 </button>
                 <button
                   onClick={() => setPortfolioViewMode('table')}
-                  className={`p-1.5 rounded-lg transition-all ${
+                  className={`p-2 sm:p-1.5 rounded-lg transition-all ${
                     portfolioViewMode === 'table'
                       ? 'bg-card text-foreground shadow-2xs'
                       : 'text-muted-foreground hover:text-foreground'
@@ -590,7 +590,7 @@ export function InvestmentPortfolioTab({
 
               <button
                 onClick={() => openAddModal()}
-                className="h-10 px-4 rounded-xl text-xs font-bold bg-primary text-primary-foreground hover:bg-primary/90 transition-all flex items-center gap-1.5 shadow-sm cursor-pointer"
+                className="h-10 px-3 sm:px-4 rounded-xl text-xs font-bold bg-primary text-primary-foreground hover:bg-primary/90 transition-all flex items-center gap-1.5 shadow-sm cursor-pointer shrink-0 whitespace-nowrap"
               >
                 <PlusCircle className="w-4 h-4" />
                 <span className="hidden sm:inline">Novo Aporte</span>
@@ -623,71 +623,71 @@ export function InvestmentPortfolioTab({
                 return (
                   <div
                     key={p.ticker}
-                    className="p-4 rounded-2xl border border-border/60 bg-card hover:border-primary/40 transition-all shadow-xs space-y-3 relative group"
+                    className="p-3.5 sm:p-4 rounded-2xl border border-border/60 bg-card hover:border-primary/40 transition-all shadow-xs space-y-3 relative group min-w-0 overflow-hidden"
                   >
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-2">
+                    <div className="flex items-center justify-between gap-2 min-w-0">
+                      <div className="flex items-center gap-2 min-w-0">
                         <button
                           type="button"
                           onClick={() => handleOpenRaioXModal(p.ticker)}
-                          className="text-base font-black text-foreground hover:text-primary transition-colors cursor-pointer flex items-center gap-1.5"
+                          className="text-base font-black text-foreground hover:text-primary transition-colors cursor-pointer flex items-center gap-1.5 truncate"
                           title="Abrir Raio-X Detalhado do Ativo"
                         >
                           {p.ticker}
                         </button>
-                        <span className="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full bg-secondary text-secondary-foreground border border-border/40">
+                        <span className="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full bg-secondary text-secondary-foreground border border-border/40 shrink-0">
                           {p.type}
                         </span>
                       </div>
                       <CvmDocumentButton ticker={p.ticker} />
                     </div>
 
-                    <div className="grid grid-cols-2 gap-2 text-xs pt-1 border-t border-border/40">
-                      <div>
-                        <span className="text-[10px] text-muted-foreground block">Custódia</span>
-                        <strong className="font-bold text-foreground">
+                    <div className="grid grid-cols-2 gap-2 text-xs pt-1 border-t border-border/40 font-mono tabular-nums">
+                      <div className="min-w-0">
+                        <span className="text-[10px] font-sans text-muted-foreground block">Custódia</span>
+                        <strong className="font-bold text-foreground truncate block">
                           {p.totalQuantity} cotas
                         </strong>
                       </div>
-                      <div className="text-right">
-                        <span className="text-[10px] text-muted-foreground block">Preço Médio</span>
-                        <strong className="font-bold text-foreground">
+                      <div className="text-right min-w-0">
+                        <span className="text-[10px] font-sans text-muted-foreground block">Preço Médio</span>
+                        <strong className="font-bold text-foreground truncate block">
                           {formatCurrency(p.averagePrice)}
                         </strong>
                       </div>
-                      <div>
-                        <span className="text-[10px] text-muted-foreground block">Cotação Atual</span>
-                        <strong className="font-black text-foreground">
+                      <div className="min-w-0">
+                        <span className="text-[10px] font-sans text-muted-foreground block">Cotação Atual</span>
+                        <strong className="font-black text-foreground truncate block">
                           {formatCurrency(curPrice)}
                         </strong>
                       </div>
-                      <div className="text-right">
-                        <span className="text-[10px] text-muted-foreground block">Valor Atual</span>
-                        <strong className="font-black text-foreground">
+                      <div className="text-right min-w-0">
+                        <span className="text-[10px] font-sans text-muted-foreground block">Valor Atual</span>
+                        <strong className="font-black text-foreground truncate block">
                           {formatCurrency(curVal)}
                         </strong>
                       </div>
                     </div>
 
-                    <div className="p-2.5 rounded-xl bg-muted/30 border border-border/40 flex items-center justify-between text-xs">
-                      <div>
+                    <div className="p-2.5 rounded-xl bg-muted/30 border border-border/40 flex items-center justify-between gap-2 text-xs min-w-0">
+                      <div className="min-w-0">
                         <span className="text-[10px] text-muted-foreground block">Variação</span>
                         <span
-                          className={`font-black flex items-center gap-0.5 ${
+                          className={`font-black font-mono tabular-nums flex items-center gap-0.5 truncate ${
                             gainAmount >= 0 ? 'text-emerald-500' : 'text-rose-500'
                           }`}
                         >
                           {gainAmount >= 0 ? (
-                            <TrendingUp className="w-3.5 h-3.5" />
+                            <TrendingUp className="w-3.5 h-3.5 shrink-0" />
                           ) : (
-                            <TrendingDown className="w-3.5 h-3.5" />
+                            <TrendingDown className="w-3.5 h-3.5 shrink-0" />
                           )}
-                          {formatCurrency(gainAmount)} ({formatPercent(gainPct)})
+                          <span className="truncate">{formatCurrency(gainAmount)} ({formatPercent(gainPct)})</span>
                         </span>
                       </div>
-                      <div className="text-right">
+                      <div className="text-right min-w-0">
                         <span className="text-[10px] text-muted-foreground block">Proventos / YoC</span>
-                        <strong className="font-bold text-amber-500">
+                        <strong className="font-bold font-mono tabular-nums text-amber-500 truncate block">
                           {formatCurrency(p.dividendsReceived)} ({formatPercent(p.yieldOnCost)})
                         </strong>
                       </div>
@@ -711,7 +711,7 @@ export function InvestmentPortfolioTab({
                       <button
                         type="button"
                         onClick={() => handleOpenRaioXModal(p.ticker)}
-                        className="px-2.5 py-1.5 rounded-xl text-xs font-bold bg-muted text-muted-foreground hover:text-foreground transition-all cursor-pointer"
+                        className="px-2.5 py-1.5 rounded-xl text-xs font-bold bg-muted text-muted-foreground hover:text-foreground transition-all cursor-pointer shrink-0"
                         title="Ver Raio-X Completo"
                       >
                         Raio-X
@@ -722,8 +722,8 @@ export function InvestmentPortfolioTab({
               })}
             </div>
           ) : (
-            <div className="rounded-2xl border border-border/50 bg-card overflow-hidden shadow-xs">
-              <div className="overflow-x-auto">
+            <div className="w-full max-w-full rounded-2xl border border-border/50 bg-card overflow-hidden shadow-xs">
+              <div className="w-full overflow-x-auto">
                 <table className="w-full text-left text-xs whitespace-nowrap">
                   <thead className="bg-muted/40 text-muted-foreground font-bold border-b border-border/50 uppercase tracking-wider text-[10px]">
                     <tr>

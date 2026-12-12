@@ -6,6 +6,38 @@ interface Props {
   fallback?: ReactNode;
 }
 
+function isModuleImportError(error: Error | null): boolean {
+  const msg = `${error?.name || ''} ${error?.message || ''}`.toLowerCase();
+  return (
+    msg.includes('importing a module script failed') ||
+    msg.includes('failed to fetch dynamically imported module') ||
+    msg.includes('error loading dynamically imported module') ||
+    msg.includes('loading chunk') ||
+    msg.includes('chunkloaderror') ||
+    msg.includes('unable to preload css')
+  );
+}
+
+function reloadBypassingCache() {
+  const clear =
+    typeof window !== 'undefined' && 'caches' in window
+      ? caches
+          .keys()
+          .then(keys => Promise.all(keys.map(k => caches.delete(k))))
+          .catch(() => {})
+      : Promise.resolve();
+
+  clear.finally(() => {
+    try {
+      const url = new URL(window.location.href);
+      url.searchParams.set('_r', String(Date.now()));
+      window.location.replace(url.toString());
+    } catch {
+      window.location.reload();
+    }
+  });
+}
+
 interface State {
   hasError: boolean;
   error: Error | null;
@@ -32,6 +64,21 @@ export class ErrorBoundary extends React.Component<Props, State> {
 
   public componentDidCatch(error: Error, errorInfo: ErrorInfo) {
     this.setState({ errorInfo });
+
+    // Auto-recover from stale module/chunk import errors caused by updates or server restarts
+    if (isModuleImportError(error) && (typeof navigator === 'undefined' || navigator.onLine)) {
+      try {
+        const key = 'motogestao_eb_chunk_reload_ts';
+        const last = Number(sessionStorage.getItem(key) || '0');
+        if (Date.now() - last > 12000) {
+          sessionStorage.setItem(key, String(Date.now()));
+          reloadBypassingCache();
+          return;
+        }
+      } catch {
+        // ignore storage errors and continue displaying fallback UI
+      }
+    }
 
     // Save error to sessionStorage for persistence across auto-reloads
     try {
@@ -61,7 +108,7 @@ export class ErrorBoundary extends React.Component<Props, State> {
   }
 
   private handleReload = () => {
-    window.location.reload();
+    reloadBypassingCache();
   };
 
   private handleReset = () => {
@@ -70,6 +117,11 @@ export class ErrorBoundary extends React.Component<Props, State> {
   };
 
   private handleTryAgain = () => {
+    // React.lazy caches rejected dynamic imports permanently, so a full cache-busted reload is required
+    if (isModuleImportError(this.state.error)) {
+      reloadBypassingCache();
+      return;
+    }
     this.setState({ hasError: false, error: null, errorInfo: null, copied: false });
   };
 
@@ -148,10 +200,12 @@ export class ErrorBoundary extends React.Component<Props, State> {
                   </span>
                 </div>
                 <h2 className="text-lg sm:text-xl font-black text-foreground tracking-tight">
-                  {error?.name || 'Erro Inesperado'}
+                  {isModuleImportError(error) ? 'Atualização ou Falha ao Carregar Página' : (error?.name || 'Erro Inesperado')}
                 </h2>
                 <p className="text-xs text-muted-foreground font-medium leading-relaxed">
-                  Ocorreu uma exceção durante a navegação/renderização. Copie os detalhes abaixo para diagnóstico rápido.
+                  {isModuleImportError(error)
+                    ? 'Uma atualização recente ou oscilação na rede impediu o carregamento deste módulo. Clique em Recarregar para atualizar os arquivos.'
+                    : 'Ocorreu uma exceção durante a navegação/renderização. Copie os detalhes abaixo para diagnóstico rápido.'}
                 </p>
               </div>
             </div>

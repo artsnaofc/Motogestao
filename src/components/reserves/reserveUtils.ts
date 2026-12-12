@@ -499,6 +499,35 @@ export const buildLinkedReserveTxIdSet = (reserveTransactions?: ReserveTransacti
   return set;
 };
 
+export const isTransferToCashReserveTx = (item: any): boolean => {
+  if (!item) return false;
+  if (item.isTransferToCash === true) return true;
+  if (item.linked_investment_id || item.linkedInvestmentId) return false;
+  const cat = String(item.originalCategory || item.category || '').toLowerCase().trim();
+  const desc = String(item.description || '').toLowerCase().trim();
+  const isResgateCategory =
+    cat === 'resgate' ||
+    cat === 'resgate reserva' ||
+    cat === 'resgate de reserva' ||
+    cat === 'transferência p/ caixa' ||
+    cat === 'transferencia p/ caixa' ||
+    cat === 'transferência para o caixa' ||
+    cat === 'transferencia para o caixa';
+  const isTransferDesc =
+    desc.includes('transferência para o caixa') ||
+    desc.includes('transferencia para o caixa') ||
+    desc.includes('p/ o caixa') ||
+    desc.includes('para o caixa');
+  const isUtilizacao =
+    item.type === 'utilizacao' ||
+    item.reserveTxType === 'utilizacao' ||
+    item.is_reserve_use === true;
+  if (isResgateCategory) return true;
+  if (isUtilizacao && isTransferDesc) return true;
+  if (item.isReserveTx && isTransferDesc) return true;
+  return false;
+};
+
 export const isReserveOrNonOperatingTx = (
   t: Transaction,
   linkedReserveTxIds?: Set<string>
@@ -512,7 +541,7 @@ export const isReserveOrNonOperatingTx = (
     (t as any).isInvestmentTx === true ||
     (t as any).isDividendTx === true ||
     (t as any).isSaleSettlement === true ||
-    (t as any).isTransferToCash === true
+    isTransferToCashReserveTx(t)
   ) {
     return true;
   }

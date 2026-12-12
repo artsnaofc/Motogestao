@@ -270,12 +270,18 @@ export function HistoryDailyGroupList({
         let opExpPuro = 0;
         let perExpPuro = 0;
         let reserveSpending = 0;
+        let reserveTransferToCash = 0;
         let rawReserveAporte = 0;
 
         group.transactions
           .filter(t => t.type === 'expense')
           .forEach(t => {
-            if (isTransferToCashTx(t) || (t as any).isInvestmentTx) return;
+            if ((t as any).isInvestmentTx) return;
+            if (isTransferToCashTx(t)) {
+              const rawAmt = (t as any).rawAmount !== undefined ? Number((t as any).rawAmount) : Number(t.amount);
+              reserveTransferToCash += rawAmt;
+              return;
+            }
             const isInvestmentReserveUse =
               (t as any).isReserveTx === true &&
               (t as any).reserveTxType === 'utilizacao' &&
@@ -315,7 +321,7 @@ export function HistoryDailyGroupList({
             }
           });
 
-        const reserveAporte = rawReserveAporte - reserveSpending;
+        const reserveAporte = rawReserveAporte - reserveSpending - reserveTransferToCash;
         const standardExpense = opExpPuro + perExpPuro + reserveAporte;
         const dailyNet = incStandard - dailyReserveRendimento - standardExpense;
         const dailyNetReal = incStandard - opExpPuro - perExpPuro;

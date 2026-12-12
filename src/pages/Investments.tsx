@@ -175,29 +175,29 @@ export function Investments() {
   }, [invData.positions, quotes]);
 
   return (
-    <div className="space-y-6 max-w-7xl mx-auto pb-24 md:pb-16 px-3 sm:px-6">
+    <div className="space-y-5 sm:space-y-6 w-full min-w-0 max-w-7xl mx-auto pb-28 md:pb-16 px-3 sm:px-6 overflow-x-hidden">
       {/* HEADER SECTION */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pt-2">
-        <div>
-          <div className="flex items-center gap-2">
-            <h1 className="text-2xl font-black tracking-tight text-foreground">
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 sm:gap-4 pt-2 min-w-0">
+        <div className="min-w-0">
+          <div className="flex items-center gap-2 flex-wrap">
+            <h1 className="text-xl sm:text-2xl font-black tracking-tight text-foreground">
               Investimentos & Carteira
             </h1>
-            <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded-full bg-primary/10 text-primary border border-primary/20">
+            <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded-full bg-primary/10 text-primary border border-primary/20 shrink-0">
               B3 & Ativos
             </span>
           </div>
-          <p className="text-xs text-muted-foreground mt-0.5">
+          <p className="text-xs text-muted-foreground mt-0.5 leading-relaxed">
             Controle de posições, proventos, cotações ao vivo e rentabilidade real sem ruídos.
           </p>
         </div>
 
         {/* HEADER ACTIONS */}
-        <div className="flex items-center gap-1.5 flex-wrap">
+        <div className="flex items-center gap-1.5 flex-wrap w-full md:w-auto">
           <button
             type="button"
             onClick={() => setHideValues(!hideValues)}
-            className="p-2.5 rounded-xl border border-border/60 bg-card hover:bg-muted text-muted-foreground hover:text-foreground transition-all cursor-pointer"
+            className="h-9 sm:h-10 w-9 sm:w-10 rounded-xl border border-border/60 bg-card hover:bg-muted text-muted-foreground hover:text-foreground transition-all cursor-pointer flex items-center justify-center shrink-0"
             title={hideValues ? 'Mostrar Valores' : 'Ocultar Valores'}
           >
             {hideValues ? <EyeOff className="w-4 h-4 text-primary" /> : <Eye className="w-4 h-4" />}
@@ -206,15 +206,19 @@ export function Investments() {
           <button
             type="button"
             onClick={() => setShowDiagnosis(!showDiagnosis)}
-            className={`px-3 py-2 rounded-xl text-xs font-bold border transition-all cursor-pointer flex items-center gap-1.5 ${
+            className={`h-9 sm:h-10 px-2.5 sm:px-3 rounded-xl text-xs font-bold border transition-all cursor-pointer flex items-center gap-1.5 shrink-0 ${
               showDiagnosis
                 ? 'bg-emerald-500 text-white border-emerald-500 shadow-sm'
                 : 'bg-card border-border/60 text-muted-foreground hover:text-foreground hover:bg-muted'
             }`}
           >
-            <ShieldCheck className="w-4 h-4 text-emerald-500 group-hover:text-white" />
+            <ShieldCheck className={`w-4 h-4 ${showDiagnosis ? 'text-white' : 'text-emerald-500'}`} />
             <span className="hidden sm:inline">Diagnóstico</span>
-            <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 font-black">
+            <span className={`text-[10px] px-1.5 py-0.5 rounded-full font-black tabular-nums ${
+              showDiagnosis
+                ? 'bg-white/20 text-white'
+                : 'bg-emerald-500/20 text-emerald-700 dark:text-emerald-300'
+            }`}>
               {portfolioDiagnosis.diversificationScore}
             </span>
           </button>
@@ -222,7 +226,7 @@ export function Investments() {
           <button
             type="button"
             onClick={() => invData.setIsReportModalOpen(true)}
-            className="px-3 py-2 rounded-xl text-xs font-bold border border-border/60 bg-card hover:bg-muted text-muted-foreground hover:text-foreground transition-all cursor-pointer flex items-center gap-1.5"
+            className="h-9 sm:h-10 px-2.5 sm:px-3 rounded-xl text-xs font-bold border border-border/60 bg-card hover:bg-muted text-muted-foreground hover:text-foreground transition-all cursor-pointer flex items-center gap-1.5 shrink-0"
             title="Exportar Relatório Completo"
           >
             <Share2 className="w-4 h-4" />
@@ -232,7 +236,7 @@ export function Investments() {
           <button
             type="button"
             onClick={() => invData.setIsQuoteProviderModalOpen(true)}
-            className="p-2.5 rounded-xl border border-border/60 bg-card hover:bg-muted text-muted-foreground hover:text-foreground transition-all cursor-pointer"
+            className="h-9 sm:h-10 w-9 sm:w-10 rounded-xl border border-border/60 bg-card hover:bg-muted text-muted-foreground hover:text-foreground transition-all cursor-pointer flex items-center justify-center shrink-0"
             title="Provedor de Cotações"
           >
             <Sliders className="w-4 h-4" />
@@ -242,9 +246,9 @@ export function Investments() {
             type="button"
             disabled={isFetchingQuotes}
             onClick={invData.handleManualRefreshQuotes}
-            className="px-3.5 py-2 rounded-xl text-xs font-bold bg-primary text-primary-foreground hover:bg-primary/90 transition-all flex items-center gap-1.5 shadow-sm cursor-pointer disabled:opacity-50"
+            className="h-9 sm:h-10 px-3 sm:px-3.5 rounded-xl text-xs font-bold bg-primary text-primary-foreground hover:bg-primary/90 transition-all flex items-center justify-center gap-1.5 shadow-sm cursor-pointer disabled:opacity-50 flex-1 sm:flex-none whitespace-nowrap"
           >
-            <RefreshCw className={`w-3.5 h-3.5 ${isFetchingQuotes ? 'animate-spin' : ''}`} />
+            <RefreshCw className={`w-3.5 h-3.5 shrink-0 ${isFetchingQuotes ? 'animate-spin' : ''}`} />
             <span>Atualizar Cotações</span>
           </button>
         </div>
@@ -263,62 +267,64 @@ export function Investments() {
       )}
 
       {/* MAIN NAVIGATION TABS */}
-      <div className="flex p-1.5 bg-muted/40 rounded-2xl border border-border/50 w-full overflow-x-auto scrollbar-none gap-1">
+      <div className="grid grid-cols-2 sm:flex p-1.5 bg-muted/40 rounded-2xl border border-border/50 w-full min-w-0 gap-1.5">
         <button
           onClick={() => handleTabChange('carteira')}
-          className={`flex-1 min-w-[120px] px-4 py-2.5 text-xs font-bold rounded-xl transition-all flex items-center justify-center gap-2 cursor-pointer ${
+          className={`min-w-0 sm:flex-1 px-2.5 sm:px-4 py-2 sm:py-2.5 text-xs font-bold rounded-xl transition-all flex items-center justify-center gap-1.5 sm:gap-2 cursor-pointer ${
             activeTab === 'carteira'
               ? 'bg-card text-foreground shadow-xs border border-border/60'
               : 'text-muted-foreground hover:text-foreground'
           }`}
         >
-          <Briefcase className="w-4 h-4 text-primary" />
-          <span>Minha Carteira</span>
-          <span className="text-[10px] font-black px-1.5 py-0.2 rounded-full bg-muted">
+          <Briefcase className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-primary shrink-0" />
+          <span className="truncate">Carteira</span>
+          <span className="text-[10px] font-black px-1.5 py-0.5 rounded-full bg-muted tabular-nums shrink-0">
             {invData.positions.length}
           </span>
         </button>
 
         <button
           onClick={() => handleTabChange('proventos')}
-          className={`flex-1 min-w-[120px] px-4 py-2.5 text-xs font-bold rounded-xl transition-all flex items-center justify-center gap-2 cursor-pointer ${
+          className={`min-w-0 sm:flex-1 px-2.5 sm:px-4 py-2 sm:py-2.5 text-xs font-bold rounded-xl transition-all flex items-center justify-center gap-1.5 sm:gap-2 cursor-pointer ${
             activeTab === 'proventos'
               ? 'bg-card text-foreground shadow-xs border border-border/60'
               : 'text-muted-foreground hover:text-foreground'
           }`}
         >
-          <DollarSign className="w-4 h-4 text-emerald-500" />
-          <span>Proventos & Dividendos</span>
-          <span className="text-[10px] font-black px-1.5 py-0.2 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
+          <DollarSign className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-emerald-500 shrink-0" />
+          <span className="truncate sm:hidden">Proventos</span>
+          <span className="truncate hidden sm:inline">Proventos & Dividendos</span>
+          <span className="text-[10px] font-black px-1.5 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 tabular-nums shrink-0">
             {dividends.length}
           </span>
         </button>
 
         <button
           onClick={() => handleTabChange('historico')}
-          className={`flex-1 min-w-[120px] px-4 py-2.5 text-xs font-bold rounded-xl transition-all flex items-center justify-center gap-2 cursor-pointer ${
+          className={`min-w-0 sm:flex-1 px-2.5 sm:px-4 py-2 sm:py-2.5 text-xs font-bold rounded-xl transition-all flex items-center justify-center gap-1.5 sm:gap-2 cursor-pointer ${
             activeTab === 'historico'
               ? 'bg-card text-foreground shadow-xs border border-border/60'
               : 'text-muted-foreground hover:text-foreground'
           }`}
         >
-          <History className="w-4 h-4 text-sky-500" />
-          <span>Movimentações</span>
-          <span className="text-[10px] font-black px-1.5 py-0.2 rounded-full bg-muted">
+          <History className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-sky-500 shrink-0" />
+          <span className="truncate">Movimentações</span>
+          <span className="text-[10px] font-black px-1.5 py-0.5 rounded-full bg-muted tabular-nums shrink-0">
             {investmentTransactions.length}
           </span>
         </button>
 
         <button
           onClick={() => handleTabChange('analise')}
-          className={`flex-1 min-w-[120px] px-4 py-2.5 text-xs font-bold rounded-xl transition-all flex items-center justify-center gap-2 cursor-pointer ${
+          className={`min-w-0 sm:flex-1 px-2.5 sm:px-4 py-2 sm:py-2.5 text-xs font-bold rounded-xl transition-all flex items-center justify-center gap-1.5 sm:gap-2 cursor-pointer ${
             activeTab === 'analise'
               ? 'bg-card text-foreground shadow-xs border border-border/60'
               : 'text-muted-foreground hover:text-foreground'
           }`}
         >
-          <BarChart3 className="w-4 h-4 text-amber-500" />
-          <span>Valuation & Preço Teto</span>
+          <BarChart3 className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-amber-500 shrink-0" />
+          <span className="truncate sm:hidden">Valuation</span>
+          <span className="truncate hidden sm:inline">Valuation & Preço Teto</span>
         </button>
       </div>
 
@@ -425,19 +431,19 @@ export function Investments() {
       )}
 
       {/* MOBILE FLOATING ACTION BAR */}
-      <div className="fixed bottom-[calc(3.75rem+env(safe-area-inset-bottom,0px)*0.45)] left-1/2 -translate-x-1/2 z-40 sm:hidden bg-card/95 backdrop-blur-lg border border-border/60 p-2 rounded-2xl shadow-xl flex items-center gap-2">
+      <div className="fixed bottom-[calc(4.15rem+env(safe-area-inset-bottom,0px)*0.45)] left-1/2 -translate-x-1/2 z-40 sm:hidden bg-card/95 backdrop-blur-lg border border-border/60 p-1.5 rounded-2xl shadow-xl flex items-center gap-1.5 max-w-[calc(100vw-1.5rem)] whitespace-nowrap">
         <button
           onClick={() => invData.openAddModal()}
           className="px-3.5 py-2 text-xs font-bold rounded-xl bg-primary text-primary-foreground flex items-center gap-1.5 shadow-sm"
         >
-          <PlusCircle className="w-4 h-4" />
+          <PlusCircle className="w-4 h-4 shrink-0" />
           Aporte
         </button>
         <button
           onClick={() => invData.openAddDivModal()}
           className="px-3.5 py-2 text-xs font-bold rounded-xl bg-emerald-500 text-white flex items-center gap-1.5 shadow-sm"
         >
-          <DollarSign className="w-4 h-4" />
+          <DollarSign className="w-4 h-4 shrink-0" />
           Provento
         </button>
       </div>
@@ -469,6 +475,8 @@ export function Investments() {
         isLoadingQuote={invData.isLoadingQuote}
         handleSave={invData.handleSave}
         handleFetchQuoteForTicker={invData.handleFetchQuoteForTicker}
+        quoteAutoFillNotice={invData.quoteAutoFillNotice}
+        applyAutoFillForTransactionTicker={invData.applyAutoFillForTransactionTicker}
         isDivModalOpen={invData.isDivModalOpen}
         setIsDivModalOpen={invData.setIsDivModalOpen}
         editDiv={invData.editDiv}
@@ -486,6 +494,8 @@ export function Investments() {
         setDivDataEx={invData.setDivDataEx}
         handleSaveDiv={invData.handleSaveDiv}
         divAutoFillNotice={invData.divAutoFillNotice}
+        applyAutoFillForDividendTicker={invData.applyAutoFillForDividendTicker}
+        applyDividendRecordPattern={invData.applyDividendRecordPattern}
         isDeleteModalOpen={invData.isDeleteModalOpen}
         setIsDeleteModalOpen={invData.setIsDeleteModalOpen}
         txToDelete={invData.txToDelete}

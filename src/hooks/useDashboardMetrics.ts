@@ -42,6 +42,7 @@ import {
   isAssetPurchaseReserveTx,
   getPeriodLabelForPeriod,
 } from '../components/dashboard/dashboardUtils';
+import { isTransferToCashReserveTx } from '../components/reserves/reserveUtils';
 
 export interface UseDashboardMetricsParams {
   transactions: Transaction[];
@@ -350,8 +351,11 @@ export function useDashboardMetrics({
         const reserveName = matchedRes ? matchedRes.name : 'Reserva';
         const isRendimento = rt.type === 'rendimento';
         const isUtilizacao = rt.type === 'utilizacao';
+        const isTransferToCash = isUtilizacao && isTransferToCashReserveTx(rt);
         const effectiveCategory = isRendimento
           ? 'Rendimentos'
+          : isTransferToCash
+          ? 'Transferência p/ Caixa'
           : isUtilizacao
           ? rt.category || matchedRes?.default_use_category || 'Manutenção'
           : 'Aporte Reserva';
@@ -367,12 +371,15 @@ export function useDashboardMetrics({
             rt.description ||
             (isRendimento
               ? `Rendimento da ${reserveName}`
+              : isTransferToCash
+              ? `Transferência para o Caixa: ${reserveName}`
               : isUtilizacao
               ? `Utilização da ${reserveName}`
               : `Aporte para ${reserveName}`),
           isReserveAporte: rt.type === 'aporte',
           isReserveTx: true,
           reserveTxType: rt.type,
+          isTransferToCash,
           reserveName,
           reserveColor: matchedRes?.color || '#ec4899',
           reserveIcon: matchedRes?.icon || 'PiggyBank',
@@ -390,7 +397,7 @@ export function useDashboardMetrics({
           installment_total: rt.installment_total,
           installment_index: rt.installment_index,
           total_installments: rt.total_installments,
-          ignore_in_charts: Boolean(rt.ignore_in_charts),
+          ignore_in_charts: isTransferToCash ? false : Boolean(rt.ignore_in_charts),
         } as unknown as Transaction;
       });
   }, [reserveTransactions, reserves, dividends]);
@@ -470,7 +477,7 @@ export function useDashboardMetrics({
 
   const ignoredSummary = useMemo(() => {
     const allItems = (allTransactionsAdjusted || [])
-      .filter((t) => Boolean(t.ignore_in_charts))
+      .filter((t) => Boolean(t.ignore_in_charts) && !isTransferToCashReserveTx(t))
       .sort((a: any, b: any) => compareByDateTimeDesc(a, b));
 
     const periodItems =
@@ -618,7 +625,13 @@ export function useDashboardMetrics({
     ];
     const txCats = new Set<string>();
     (chartTransactionsAdjusted || []).forEach((t) => {
-      if (t.type === 'expense' && !isPersonalOpCategory(t.category) && t.category !== 'Aporte Reserva' && !(t as any).isInvestmentTx) {
+      if (
+        t.type === 'expense' &&
+        !isPersonalOpCategory(t.category) &&
+        t.category !== 'Aporte Reserva' &&
+        !(t as any).isInvestmentTx &&
+        !isTransferToCashReserveTx(t)
+      ) {
         if (t.category && t.category.trim()) {
           txCats.add(t.category.trim());
         }
@@ -633,6 +646,7 @@ export function useDashboardMetrics({
       if (t.type !== 'expense') return;
       if ((t as any).payment_status === 'pending') return;
       if ((t as any).isInvestmentTx) return;
+      if (isTransferToCashReserveTx(t)) return;
       if (t.category === 'Aporte Reserva' || (t as any).isReserveAporte) return;
       if (
         (t as any).isReserveTx &&
@@ -699,7 +713,7 @@ export function useDashboardMetrics({
           else totalCompraInvestimento += Number(t.amount);
           return;
         }
-        if (t.category === 'Aporte Reserva' || (t as any).isReserveAporte) return;
+        if (t.category === 'Aporte Reserva' || (t as any).isReserveAporte || isTransferToCashReserveTx(t)) return;
         const rawAmt = (t as any).rawAmount !== undefined ? Number((t as any).rawAmount) : Number(t.amount);
         if (t.type === 'expense') {
           if (isFuelCategory(t.category)) {
@@ -720,6 +734,7 @@ export function useDashboardMetrics({
       let opExpReserve = 0;
       let perExpReserve = 0;
       let reserveSpending = 0;
+      let reserveTransferToCash = 0;
       let rawReserveAporte = 0;
       let kmRodado = 0;
       const categoriesWithKm = settings?.categories_with_km || [];
@@ -747,10 +762,14 @@ export function useDashboardMetrics({
           ) {
             return;
           }
+          const rawAmt = (t as any).rawAmount !== undefined ? Number((t as any).rawAmount) : Number(t.amount);
+          if (isTransferToCashReserveTx(t)) {
+            reserveTransferToCash += rawAmt;
+            return;
+          }
           const isReserveAporteVal = (t as any).isReserveAporte === true || t.category === 'Aporte Reserva';
           const isReserveUse =
             t.is_reserve_use === true || (t as any).isReserveUseOriginal === true || (t as any).isReserveTx === true;
-          const rawAmt = (t as any).rawAmount !== undefined ? Number((t as any).rawAmount) : Number(t.amount);
 
           if (isReserveAporteVal) {
             rawReserveAporte += rawAmt;
@@ -770,7 +789,7 @@ export function useDashboardMetrics({
         });
 
       const incomeNoRendimento = inc - rendimentosReserva - totalVendaInvestimento;
-      const reserveAporte = rawReserveAporte - reserveSpending;
+      const reserveAporte = rawReserveAporte - reserveSpending - reserveTransferToCash;
       const realExpense = opExpPuro + perExpPuro;
       const standardExpense = opExpPuro + perExpPuro + reserveAporte;
 
@@ -830,7 +849,7 @@ export function useDashboardMetrics({
                 : rt.description?.toLowerCase().includes('invest') || rt.description?.toLowerCase().includes('ativo');
               const isAssetPurchase = rt.linked_investment_id || rt.description?.toLowerCase().includes('compra');
               const rtDateStr = (rt.payment_date || rt.date || '').split('T')[0];
-              return isMatch && rt.type === 'utilizacao' && !isAssetPurchase && rtDateStr.startsWith(monthStr);
+              return isMatch && rt.type === 'utilizacao' && !isAssetPurchase && !isTransferToCashReserveTx(rt) && rtDateStr.startsWith(monthStr);
             })
             .reduce((sum, rt) => sum + Number(rt.amount), 0);
 
@@ -982,7 +1001,32 @@ export function useDashboardMetrics({
   const totalUtilizadosInReservesPeriod = useMemo(() => {
     return (reserveTransactions || [])
       .filter((rt) => {
-        if (rt.type !== 'utilizacao' || rt.payment_status === 'pending' || isAssetPurchaseReserveTx(rt)) return false;
+        if (
+          rt.type !== 'utilizacao' ||
+          rt.payment_status === 'pending' ||
+          isAssetPurchaseReserveTx(rt) ||
+          isTransferToCashReserveTx(rt)
+        ) {
+          return false;
+        }
+        if (globalPeriod === 'all') return true;
+        const ts = parseLocalDate(rt.payment_date || rt.date).getTime();
+        return ts >= currentStartTime && ts <= currentEndTime;
+      })
+      .reduce((sum, rt) => sum + Number(rt.amount), 0);
+  }, [reserveTransactions, globalPeriod, currentStartTime, currentEndTime]);
+
+  const totalTransferToCashInReservesPeriod = useMemo(() => {
+    return (reserveTransactions || [])
+      .filter((rt) => {
+        if (
+          rt.type !== 'utilizacao' ||
+          rt.payment_status === 'pending' ||
+          isAssetPurchaseReserveTx(rt) ||
+          !isTransferToCashReserveTx(rt)
+        ) {
+          return false;
+        }
         if (globalPeriod === 'all') return true;
         const ts = parseLocalDate(rt.payment_date || rt.date).getTime();
         return ts >= currentStartTime && ts <= currentEndTime;
@@ -994,7 +1038,14 @@ export function useDashboardMetrics({
     if (globalPeriod === 'all') return 0;
     return (reserveTransactions || [])
       .filter((rt) => {
-        if (rt.type !== 'utilizacao' || rt.payment_status === 'pending' || isAssetPurchaseReserveTx(rt)) return false;
+        if (
+          rt.type !== 'utilizacao' ||
+          rt.payment_status === 'pending' ||
+          isAssetPurchaseReserveTx(rt) ||
+          isTransferToCashReserveTx(rt)
+        ) {
+          return false;
+        }
         const ts = parseLocalDate(rt.payment_date || rt.date).getTime();
         return ts >= pastStartTime && ts <= pastEndTime;
       })
@@ -1038,8 +1089,17 @@ export function useDashboardMetrics({
   }, [pastPeriodInvTx, unlinkedReserveAssetPurchasesPast]);
 
   const reserveMovimentacaoPeriod = useMemo(
-    () => totalDepositedInReservesPeriod + totalRendimentosInReservesPeriod - totalUtilizadosInReservesPeriod,
-    [totalDepositedInReservesPeriod, totalRendimentosInReservesPeriod, totalUtilizadosInReservesPeriod]
+    () =>
+      totalDepositedInReservesPeriod +
+      totalRendimentosInReservesPeriod -
+      totalUtilizadosInReservesPeriod -
+      totalTransferToCashInReservesPeriod,
+    [
+      totalDepositedInReservesPeriod,
+      totalRendimentosInReservesPeriod,
+      totalUtilizadosInReservesPeriod,
+      totalTransferToCashInReservesPeriod,
+    ]
   );
 
   const sortedReservesByLastTransaction = useMemo(() => {
@@ -1094,7 +1154,8 @@ export function useDashboardMetrics({
         t.category === 'Resgate Reserva' ||
         t.category === 'Resgate de Reserva' ||
         (t as any).isReserveTx ||
-        (t as any).isReserveAporte
+        (t as any).isReserveAporte ||
+        isTransferToCashReserveTx(t)
       ) {
         return;
       }
@@ -1116,7 +1177,8 @@ export function useDashboardMetrics({
       } else if (rt.type === 'utilizacao') {
         const cat = (rt.category || '').toLowerCase().trim();
         const isPureResgateToCash =
-          !rt.linked_investment_id && (!cat || cat === 'resgate' || cat === 'resgate reserva' || cat === 'resgate de reserva' || cat === 'outros');
+          !rt.linked_investment_id &&
+          (isTransferToCashReserveTx(rt) || !cat || cat === 'resgate' || cat === 'resgate reserva' || cat === 'resgate de reserva' || cat === 'outros');
         if (!isPureResgateToCash) rawNet -= Number(rt.amount);
       } else if (rt.type === 'aporte') {
         if (isInvestmentSaleReserveAporte(rt)) rawNet += Number(rt.amount);
@@ -1214,7 +1276,14 @@ export function useDashboardMetrics({
 
     (transactions || []).forEach((t) => {
       if (t.type !== 'expense' || t.payment_status !== 'pending') return;
-      if (t.category === 'Aporte Reserva' || t.category === 'Resgate Reserva' || t.category === 'Resgate de Reserva') return;
+      if (
+        t.category === 'Aporte Reserva' ||
+        t.category === 'Resgate Reserva' ||
+        t.category === 'Resgate de Reserva' ||
+        isTransferToCashReserveTx(t)
+      ) {
+        return;
+      }
       const d = ((t as any).due_date || t.date || '').split('T')[0];
       if (!d) return;
       const amt = Number(t.amount) || 0;
@@ -1228,7 +1297,7 @@ export function useDashboardMetrics({
     });
 
     (reserveTransactions || []).forEach((rt) => {
-      if (rt.type !== 'utilizacao' || rt.payment_status !== 'pending') return;
+      if (rt.type !== 'utilizacao' || rt.payment_status !== 'pending' || isTransferToCashReserveTx(rt)) return;
       const d = (rt.due_date || rt.date || '').split('T')[0];
       if (!d) return;
       const amt = Number(rt.amount) || 0;
@@ -1257,7 +1326,14 @@ export function useDashboardMetrics({
 
     (transactions || []).forEach((t) => {
       if (t.type !== 'expense' || t.payment_status === 'pending') return;
-      if (t.category === 'Aporte Reserva' || t.category === 'Resgate Reserva' || t.category === 'Resgate de Reserva') return;
+      if (
+        t.category === 'Aporte Reserva' ||
+        t.category === 'Resgate Reserva' ||
+        t.category === 'Resgate de Reserva' ||
+        isTransferToCashReserveTx(t)
+      ) {
+        return;
+      }
       const d = (t.payment_date || t.date || '').split('T')[0];
       if (!d.startsWith(currMonth)) return;
       const cat = t.category || 'Outros';
@@ -1265,7 +1341,14 @@ export function useDashboardMetrics({
     });
 
     (reserveTransactions || []).forEach((rt) => {
-      if (rt.type !== 'utilizacao' || rt.payment_status === 'pending' || isAssetPurchaseReserveTx(rt)) return;
+      if (
+        rt.type !== 'utilizacao' ||
+        rt.payment_status === 'pending' ||
+        isAssetPurchaseReserveTx(rt) ||
+        isTransferToCashReserveTx(rt)
+      ) {
+        return;
+      }
       const catNorm = (rt.category || '').toLowerCase().trim();
       if (!rt.linked_investment_id && (!catNorm || catNorm === 'resgate' || catNorm === 'resgate reserva' || catNorm === 'resgate de reserva' || catNorm === 'outros')) {
         return;
@@ -2660,6 +2743,7 @@ export function useDashboardMetrics({
     return currentPeriodTx
       .filter((t) => {
         if (t.type !== 'expense' || (t as any).payment_status === 'pending') return false;
+        if (isTransferToCashReserveTx(t)) return false;
         if (t.category === 'Aporte Reserva' || (t as any).isReserveAporte || (t as any).isInvestmentTx) return false;
         if (
           (t as any).isReserveTx &&
@@ -2694,6 +2778,7 @@ export function useDashboardMetrics({
     return allCurrentPeriodTxRaw
       .filter((t) => {
         if (!t.ignore_in_charts || t.type !== 'expense' || (t as any).payment_status === 'pending') return false;
+        if (isTransferToCashReserveTx(t)) return false;
         if (t.category === 'Aporte Reserva' || (t as any).isReserveAporte || (t as any).isInvestmentTx) return false;
         if (
           (t as any).isReserveTx &&
@@ -2780,6 +2865,7 @@ export function useDashboardMetrics({
     const raw = currentPeriodTx
       .filter((t) => {
         if (t.type !== 'expense' || (t as any).payment_status === 'pending') return false;
+        if (isTransferToCashReserveTx(t)) return false;
         if (t.category === 'Aporte Reserva' || (t as any).isReserveAporte || (t as any).isInvestmentTx) return false;
         if (
           (t as any).isReserveTx &&
@@ -2805,7 +2891,24 @@ export function useDashboardMetrics({
 
   const pastExpensesByCategory = useMemo(() => {
     const raw = pastPeriodTx
-      .filter((t) => t.type === 'expense' && (t as any).payment_status !== 'pending' && t.category !== 'Aporte Reserva' && !(t as any).isReserveAporte && !(t as any).isInvestmentTx)
+      .filter((t) => {
+        if (t.type !== 'expense' || (t as any).payment_status === 'pending') return false;
+        if (isTransferToCashReserveTx(t)) return false;
+        if (t.category === 'Aporte Reserva' || (t as any).isReserveAporte || (t as any).isInvestmentTx) return false;
+        if (
+          (t as any).isReserveTx &&
+          (t as any).reserveTxType === 'utilizacao' &&
+          isInvestmentPurchaseReserveUse({
+            type: 'utilizacao',
+            category: (t as any).originalCategory || t.category,
+            description: t.description,
+            linked_investment_id: (t as any).linkedInvestmentId,
+          })
+        ) {
+          return false;
+        }
+        return true;
+      })
       .reduce((acc, t) => {
         acc[t.category] = (acc[t.category] || 0) + Number(t.amount);
         return acc;

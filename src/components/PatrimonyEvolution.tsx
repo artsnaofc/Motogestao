@@ -4,6 +4,7 @@ import {
   getInvestmentTransactionNetAmount,
   isInvestmentSaleReserveAporte,
 } from '../lib/investmentCalculations';
+import { isTransferToCashReserveTx } from './reserves/reserveUtils';
 import { 
   Transaction, 
   ReserveTransaction, 
@@ -196,7 +197,8 @@ export const PatrimonyEvolution: React.FC<PatrimonyEvolutionProps> = ({
           t.category === 'Aporte' ||
           (t.category && t.category.toLowerCase().includes('aporte')) ||
           (t as any).isReserveTx ||
-          (t as any).isReserveAporte
+          (t as any).isReserveAporte ||
+          isTransferToCashReserveTx(t)
         );
         if (isInternalReserveTx) {
           return;
@@ -235,7 +237,14 @@ export const PatrimonyEvolution: React.FC<PatrimonyEvolutionProps> = ({
           rawNet += Number(rt.amount);
         } else if (rt.type === 'utilizacao') {
           const cat = (rt.category || '').toLowerCase().trim();
-          const isPureResgateToCash = !rt.linked_investment_id && (!cat || cat === 'resgate' || cat === 'resgate reserva' || cat === 'resgate de reserva' || cat === 'outros');
+          const isPureResgateToCash =
+            !rt.linked_investment_id &&
+            (isTransferToCashReserveTx(rt) ||
+              !cat ||
+              cat === 'resgate' ||
+              cat === 'resgate reserva' ||
+              cat === 'resgate de reserva' ||
+              cat === 'outros');
           if (!isPureResgateToCash) {
             rawNet -= Number(rt.amount);
           }

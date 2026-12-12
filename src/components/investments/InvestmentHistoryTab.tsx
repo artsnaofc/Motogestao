@@ -30,25 +30,25 @@ export function InvestmentHistoryTab({
   handleSettleSaleD2,
 }: InvestmentHistoryTabProps) {
   return (
-    <div className="space-y-4">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+    <div className="space-y-4 w-full min-w-0">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 w-full min-w-0">
         <h3 className="text-base font-black text-foreground">Histórico de Movimentações</h3>
-        <div className="flex items-center gap-2">
-          <div className="relative">
-            <Search className="w-3.5 h-3.5 text-muted-foreground absolute left-2.5 top-2.5" />
+        <div className="flex flex-col sm:flex-row sm:items-center gap-2 w-full sm:w-auto min-w-0">
+          <div className="relative w-full sm:w-48 min-w-0">
+            <Search className="w-3.5 h-3.5 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               value={txSearch}
               onChange={(e) => setTxSearch(e.target.value)}
               placeholder="Filtrar ticker..."
-              className="bg-card border border-border/50 rounded-xl pl-8 pr-2 py-1.5 text-xs font-medium focus:outline-none focus:ring-1 focus:ring-primary"
+              className="w-full min-w-0 bg-card border border-border/50 rounded-xl pl-8 pr-2.5 py-2 text-xs font-medium focus:outline-none focus:ring-1 focus:ring-primary h-10"
             />
           </div>
 
           <select
             value={txOpFilter}
             onChange={(e) => setTxOpFilter(e.target.value as any)}
-            className="bg-card border border-border/50 rounded-xl px-2.5 py-1.5 text-xs font-bold text-muted-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+            className="w-full sm:w-auto min-w-0 bg-card border border-border/50 rounded-xl px-3 py-2 text-xs font-bold text-muted-foreground focus:outline-none focus:ring-1 focus:ring-primary h-10"
           >
             <option value="all">Todas as Operações</option>
             <option value="buy">Compras</option>
@@ -62,8 +62,8 @@ export function InvestmentHistoryTab({
           Nenhuma movimentação registrada.
         </div>
       ) : (
-        <div className="rounded-2xl border border-border/50 bg-card overflow-hidden shadow-xs">
-          <div className="overflow-x-auto">
+        <div className="w-full max-w-full rounded-2xl border border-border/50 bg-card overflow-hidden shadow-xs">
+          <div className="w-full overflow-x-auto">
             <table className="w-full text-left text-xs whitespace-nowrap">
               <thead className="bg-muted/40 text-muted-foreground font-bold border-b border-border/50 uppercase tracking-wider text-[10px]">
                 <tr>

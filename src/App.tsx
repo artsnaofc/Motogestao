@@ -12,31 +12,67 @@ import { ScrollManager } from './components/ScrollManager';
 import { DebugConsoleModal } from './components/DebugConsoleModal';
 import { BiometricAppLock } from './components/BiometricAppLock';
 
+function isDynamicImportError(err: unknown): boolean {
+  const msg = String((err as any)?.message || err || '').toLowerCase();
+  return (
+    msg.includes('importing a module script failed') ||
+    msg.includes('failed to fetch dynamically imported module') ||
+    msg.includes('error loading dynamically imported module') ||
+    msg.includes('loading chunk') ||
+    msg.includes('chunkloaderror')
+  );
+}
+
 // Retry wrapper for lazy-loaded route chunks after dev server restarts or deploys
 function lazyWithRetry<T extends React.ComponentType<any>>(
   factory: () => Promise<{ default: T }>,
   chunkName: string
 ) {
   return lazy(async () => {
-    try {
-      return await factory();
-    } catch (err) {
-      const key = `motogestao_chunk_retry_${chunkName}`;
+    const delays = [0, 350, 900];
+    let lastError: unknown;
+
+    for (let attempt = 0; attempt < delays.length; attempt++) {
+      if (delays[attempt] > 0) {
+        if (typeof navigator !== 'undefined' && !navigator.onLine) break;
+        await new Promise(resolve => setTimeout(resolve, delays[attempt]));
+      }
       try {
-        const last = Number(sessionStorage.getItem(key) || '0');
-        if (Date.now() - last > 20000 && navigator.onLine) {
-          sessionStorage.setItem(key, String(Date.now()));
-          if ('caches' in window) {
-            const keys = await caches.keys();
-            await Promise.all(keys.map(k => caches.delete(k)));
-          }
+        return await factory();
+      } catch (err) {
+        lastError = err;
+        if (!isDynamicImportError(err)) {
+          throw err;
+        }
+      }
+    }
+
+    const key = `motogestao_chunk_retry_${chunkName}`;
+    try {
+      const last = Number(sessionStorage.getItem(key) || '0');
+      if (Date.now() - last > 10000 && (typeof navigator === 'undefined' || navigator.onLine)) {
+        sessionStorage.setItem(key, String(Date.now()));
+        if ('caches' in window) {
+          const keys = await caches.keys();
+          await Promise.all(keys.map(k => caches.delete(k)));
+        }
+        try {
+          const url = new URL(window.location.href);
+          url.searchParams.set('_r', String(Date.now()));
+          window.location.replace(url.toString());
+        } catch {
           window.location.reload();
         }
-      } catch {
-        // fallback to throwing so ErrorBoundary displays a clean error card
+        // Keep Suspense fallback visible briefly while the browser navigates/reloads
+        // instead of synchronously throwing into ErrorBoundary.
+        await new Promise<never>((_resolve, reject) => {
+          setTimeout(() => reject(lastError), 4000);
+        });
       }
-      throw err;
+    } catch (reloadErr) {
+      if (reloadErr === lastError) throw lastError;
     }
+    throw lastError;
   });
 }
 

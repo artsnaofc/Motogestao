@@ -110,15 +110,15 @@ export function AnalyticsPrecoTetoTab({
   };
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 w-full min-w-0">
       {/* TOP COMPACT CONTROL TOOLBAR */}
-      <div className="p-4 rounded-2xl border border-primary/20 bg-card shadow-xs space-y-3">
+      <div className="p-3.5 sm:p-4 rounded-2xl border border-primary/20 bg-card shadow-xs space-y-3 min-w-0 overflow-hidden">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-2.5 border-b border-border/40">
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-2.5 min-w-0">
             <div className="p-2 rounded-xl bg-primary/10 text-primary shrink-0">
               <Calculator className="w-4 h-4" />
             </div>
-            <div>
+            <div className="min-w-0">
               <div className="flex items-center gap-2 flex-wrap">
                 <h3 className="text-sm font-black tracking-tight text-foreground">
                   Calculadora de Preço Teto & Valuation
@@ -158,12 +158,12 @@ export function AnalyticsPrecoTetoTab({
             </div>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-2 flex-wrap w-full sm:w-auto shrink-0">
             <CvmDocumentButton ticker={selectedTicker} variant="badge" />
             <button
               onClick={handleSaveValuation}
               disabled={isSavingValuation}
-              className={`px-3.5 py-1.5 text-xs font-bold rounded-xl transition-all flex items-center gap-1.5 shadow-xs disabled:opacity-50 cursor-pointer ${
+              className={`px-3.5 py-2 sm:py-1.5 text-xs font-bold rounded-xl transition-all flex items-center justify-center gap-1.5 shadow-xs disabled:opacity-50 cursor-pointer flex-1 sm:flex-none whitespace-nowrap ${
                 hasUnsavedChanges
                   ? 'bg-amber-500 text-white hover:bg-amber-600'
                   : 'bg-primary text-primary-foreground hover:bg-primary/90'
@@ -180,10 +180,10 @@ export function AnalyticsPrecoTetoTab({
         </div>
 
         {/* COMPACT INPUTS ROW */}
-        <div className="flex flex-wrap items-center justify-between gap-2.5 text-xs">
-          <div className="flex items-center gap-2 flex-wrap">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs w-full min-w-0">
+          <div className="flex items-center gap-2 flex-wrap w-full min-w-0">
             {/* Ticker Input */}
-            <div className="flex items-center gap-1 bg-muted/40 p-1 rounded-xl border border-border">
+            <div className="flex items-center gap-1 bg-muted/40 p-1 rounded-xl border border-border min-w-0">
               <span className="text-[10px] font-bold text-muted-foreground uppercase px-1">
                 Ticker:
               </span>
@@ -201,7 +201,7 @@ export function AnalyticsPrecoTetoTab({
               <button
                 type="button"
                 onClick={() => setAssetType('Ação')}
-                className={`px-2 py-0.5 rounded-lg font-bold transition-all flex items-center gap-1 text-[11px] cursor-pointer ${
+                className={`px-2 py-1 sm:py-0.5 rounded-lg font-bold transition-all flex items-center gap-1 text-[11px] cursor-pointer ${
                   assetType === 'Ação'
                     ? 'bg-card text-foreground shadow-2xs'
                     : 'text-muted-foreground'
@@ -212,7 +212,7 @@ export function AnalyticsPrecoTetoTab({
               <button
                 type="button"
                 onClick={() => setAssetType('FII')}
-                className={`px-2 py-0.5 rounded-lg font-bold transition-all flex items-center gap-1 text-[11px] cursor-pointer ${
+                className={`px-2 py-1 sm:py-0.5 rounded-lg font-bold transition-all flex items-center gap-1 text-[11px] cursor-pointer ${
                   assetType === 'FII'
                     ? 'bg-card text-foreground shadow-2xs'
                     : 'text-muted-foreground'
@@ -223,7 +223,7 @@ export function AnalyticsPrecoTetoTab({
             </div>
 
             {/* Cotação Atual */}
-            <div className="flex items-center gap-1 bg-muted/40 p-1 rounded-xl border border-border">
+            <div className="flex items-center flex-wrap gap-1 bg-muted/40 p-1 rounded-xl border border-border min-w-0">
               <span className="text-[10px] font-bold text-muted-foreground uppercase px-1">
                 Cotação:
               </span>
@@ -232,7 +232,7 @@ export function AnalyticsPrecoTetoTab({
                   value={calcCurrentPrice}
                   onChange={setCalcCurrentPrice}
                   prefix="R$"
-                  className="w-full pr-1.5 py-0.5 text-xs font-black rounded-lg border border-border bg-card text-foreground focus:outline-none focus:ring-1 focus:ring-primary text-right"
+                  className="w-full pr-1.5 py-0.5 text-xs font-black font-mono tabular-nums rounded-lg border border-border bg-card text-foreground focus:outline-none focus:ring-1 focus:ring-primary text-right"
                 />
               </div>
               {(() => {
@@ -244,7 +244,7 @@ export function AnalyticsPrecoTetoTab({
                     <button
                       type="button"
                       onClick={() => setCalcCurrentPrice(liveQ)}
-                      className="text-[10px] text-primary font-bold hover:underline px-1 cursor-pointer"
+                      className="text-[10px] text-primary font-bold hover:underline px-1 cursor-pointer whitespace-nowrap"
                       title="Usar Cotação Atual ao Vivo"
                     >
                       Usar R$ {liveQ.toFixed(2)}
@@ -259,9 +259,9 @@ export function AnalyticsPrecoTetoTab({
       </div>
 
       {/* VALUATION METHODS CARDS GRID */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-4">
         {/* METHOD 1: BAZIN */}
-        <div className="p-4 rounded-2xl border border-border bg-card shadow-xs space-y-3">
+        <div className="p-3.5 sm:p-4 rounded-2xl border border-border bg-card shadow-xs space-y-3 min-w-0 overflow-hidden">
           <div className="flex items-center justify-between pb-2 border-b border-border/40">
             <div className="flex items-center gap-1.5">
               <h4 className="text-xs font-bold text-foreground">1. Método de Bazin</h4>
@@ -320,7 +320,7 @@ export function AnalyticsPrecoTetoTab({
 
         {/* METHOD 2: GRAHAM (AÇÃO) OR P/VP (FII) */}
         {assetType === 'FII' ? (
-          <div className="p-4 rounded-2xl border border-border bg-card shadow-xs space-y-3">
+          <div className="p-3.5 sm:p-4 rounded-2xl border border-border bg-card shadow-xs space-y-3 min-w-0 overflow-hidden">
             <div className="flex items-center justify-between pb-2 border-b border-border/40">
               <div className="flex items-center gap-1.5">
                 <h4 className="text-xs font-bold text-foreground">2. Preço Teto por P/VP (FIIs)</h4>
@@ -378,7 +378,7 @@ export function AnalyticsPrecoTetoTab({
             </div>
           </div>
         ) : (
-          <div className="p-4 rounded-2xl border border-border bg-card shadow-xs space-y-3">
+          <div className="p-3.5 sm:p-4 rounded-2xl border border-border bg-card shadow-xs space-y-3 min-w-0 overflow-hidden">
             <div className="flex items-center justify-between pb-2 border-b border-border/40">
               <div className="flex items-center gap-1.5">
                 <h4 className="text-xs font-bold text-foreground">2. Fórmula de Graham</h4>
@@ -438,7 +438,7 @@ export function AnalyticsPrecoTetoTab({
         )}
 
         {/* METHOD 3: GORDON */}
-        <div className="p-4 rounded-2xl border border-border bg-card shadow-xs space-y-3">
+        <div className="p-3.5 sm:p-4 rounded-2xl border border-border bg-card shadow-xs space-y-3 min-w-0 overflow-hidden">
           <div className="flex items-center justify-between pb-2 border-b border-border/40">
             <div className="flex items-center gap-1.5">
               <h4 className="text-xs font-bold text-foreground">3. Modelo de Gordon</h4>
@@ -509,7 +509,7 @@ export function AnalyticsPrecoTetoTab({
 
       {/* SAVED VALUATIONS LIST TABLE */}
       {Object.keys(savedValuations).length > 0 && (
-        <div className="p-4 rounded-2xl border border-border/60 bg-card shadow-xs space-y-3">
+        <div className="p-3.5 sm:p-4 rounded-2xl border border-border/60 bg-card shadow-xs space-y-3 min-w-0 overflow-hidden">
           <div className="flex items-center justify-between">
             <span className="text-xs font-black uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
               <Sparkles className="w-3.5 h-3.5 text-primary" />
@@ -517,8 +517,8 @@ export function AnalyticsPrecoTetoTab({
             </span>
           </div>
 
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs whitespace-nowrap">
+          <div className="w-full max-w-full overflow-x-auto">
+            <table className="w-full text-left text-xs whitespace-nowrap tabular-nums">
               <thead className="bg-muted/40 text-muted-foreground font-bold border-b border-border/40 uppercase tracking-wider text-[10px]">
                 <tr>
                   <th className="px-3 py-2">Ticker</th>
