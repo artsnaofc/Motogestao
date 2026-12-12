@@ -535,22 +535,41 @@ export function ReserveModal({
                     )}
 
                     {weeklyGoalMode !== 'off' && (
-                      <div className="flex flex-wrap items-center justify-between gap-2 text-[10.5px] text-muted-foreground">
-                        <span>
-                          Aportado na semana ({weeklyPrev.weekRangeLabel}):{' '}
-                          <strong className="text-foreground font-mono">
-                            {formatCurrency(weeklyPrev.weeklyTotalAportes)}
-                          </strong>
-                        </span>
-                        <label className="inline-flex items-center gap-1.5 font-semibold cursor-pointer">
-                          <input
-                            type="checkbox"
-                            checked={weeklyGoalIncludeManual}
-                            onChange={e => setWeeklyGoalIncludeManual(e.target.checked)}
-                            className="w-3.5 h-3.5 rounded accent-indigo-600 cursor-pointer"
-                          />
-                          <span>Incluir manuais</span>
-                        </label>
+                      <div className="space-y-1">
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-[10.5px] text-muted-foreground">
+                          <span>
+                            Aportado na semana ({weeklyPrev.weekRangeLabel}):{' '}
+                            <strong className="text-foreground font-mono">
+                              {formatCurrency(weeklyPrev.weeklyTotalAportes)}
+                            </strong>
+                          </span>
+                          <label className="inline-flex items-center gap-1.5 font-semibold cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={weeklyGoalIncludeManual}
+                              onChange={e => setWeeklyGoalIncludeManual(e.target.checked)}
+                              className="w-3.5 h-3.5 rounded accent-indigo-600 cursor-pointer"
+                            />
+                            <span>Incluir manuais</span>
+                          </label>
+                        </div>
+
+                        {parsedMetaVal > 0 && (() => {
+                          const wProj = calculateReserveGoalProjection(simWeeklyReserve, transactions, reserveTransactions, {
+                            operationalCategories: settings?.operational_expense_categories,
+                          });
+                          if (!wProj.hasGoal || wProj.isReached || wProj.estimatedDays === null) return null;
+                          return (
+                            <div className="flex items-center justify-between gap-2 text-[10px] pt-1 border-t border-border/40 text-indigo-600 dark:text-indigo-400 font-semibold">
+                              <span>
+                                Previsão seguindo esta meta ({formatCurrency(wProj.weeklyPace)}/sem):
+                              </span>
+                              <span className="font-mono font-black shrink-0">
+                                {wProj.timelineLabel}{wProj.estimatedDateStr ? ` · ${wProj.estimatedDateStr}` : ''}
+                              </span>
+                            </div>
+                          );
+                        })()}
                       </div>
                     )}
                   </div>
@@ -572,6 +591,7 @@ export function ReserveModal({
                 const remainingNeeded = Math.max(0, Math.round((parsedNewGoal - currentBal) * 100) / 100);
                 const parsedRuleVal = parseFloat(String(regraValor || '').replace(',', '.').trim()) || 0;
                 const parsedBoostSim = parseFloat(String(boostValor || '').replace(',', '.').trim()) || 0;
+                const parsedWeeklySim = parseFloat(String(weeklyGoalAmount || '').replace(',', '.').trim()) || 0;
                 const simulatedReserve: Reserve = {
                   id: reserveToEdit?.id || 'sim',
                   user_id: reserveToEdit?.user_id || '',
@@ -584,11 +604,17 @@ export function ReserveModal({
                   color,
                   regra_ativa: regraAtiva,
                   regra_tipo: regraAtiva && regraTipo ? (regraTipo as any) : null,
+                  regra_base: regraAtiva ? (regraTipo === 'liquido' ? regraBase : 'bruto') : 'bruto',
                   regra_valor: regraAtiva ? parsedRuleVal : null,
                   regra_categorias: regraAtiva ? regraCategorias : [],
+                  regra_inicio_validade: regraAtiva ? (toDateInputString(regraInicioValidade) || getTodayLocalDateStr()) : undefined,
+                  regra_inicio_hora: regraAtiva ? (normalizeTimeStr(regraInicioHora) || getCurrentLocalTimeStr()) : null,
                   boost_ativo: regraAtiva ? boostAtivo : false,
                   boost_tipo: boostTipo,
                   boost_valor: parsedBoostSim,
+                  weekly_goal_mode: weeklyGoalMode,
+                  weekly_goal_amount: weeklyGoalMode === 'fixed' ? parsedWeeklySim : null,
+                  weekly_goal_include_manual: weeklyGoalIncludeManual,
                   status: reserveToEdit?.status || 'active',
                   is_paused: reserveToEdit?.is_paused || false,
                   created_at: reserveToEdit?.created_at || new Date().toISOString(),
@@ -596,7 +622,8 @@ export function ReserveModal({
                 const simProjection = calculateReserveGoalProjection(
                   simulatedReserve,
                   transactions,
-                  reserveTransactions
+                  reserveTransactions,
+                  { operationalCategories: settings?.operational_expense_categories }
                 );
 
                 const requiredDaily = remainingNeeded > 0 ? remainingNeeded / simHorizonDays : 0;
@@ -604,6 +631,7 @@ export function ReserveModal({
                 const extraDailyNeeded = simProjection.dailyPace > 0
                   ? Math.max(0, requiredDaily - simProjection.dailyPace)
                   : requiredDaily;
+                const extraWeeklyNeeded = extraDailyNeeded * 7;
 
                 return (
                   <div className="space-y-2.5">
@@ -649,9 +677,11 @@ export function ReserveModal({
                             <div className={`p-2 rounded-xl border ${
                               simProjection.isDeadlineExpired
                                 ? 'bg-rose-500/10 border-rose-500/30 text-rose-700 dark:text-rose-300'
-                                : simProjection.isOnTrackForDeadline
+                                : simProjection.isOnTrackForDeadline === true
                                   ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-700 dark:text-emerald-300'
-                                  : 'bg-amber-500/10 border-amber-500/30 text-amber-800 dark:text-amber-300'
+                                  : simProjection.isOnTrackForDeadline === false
+                                    ? 'bg-amber-500/10 border-amber-500/30 text-amber-800 dark:text-amber-300'
+                                    : 'bg-indigo-500/10 border-indigo-500/30 text-indigo-700 dark:text-indigo-300'
                             }`}>
                               <div className="flex items-center justify-between gap-2 font-bold">
                                 <span>
@@ -667,10 +697,9 @@ export function ReserveModal({
                               {!simProjection.isDeadlineExpired && simProjection.requiredWeeklyForDeadline !== null && (
                                 <p className="text-[10px] opacity-90 mt-0.5">
                                   Equivale a <strong className="font-mono">{formatCurrency(simProjection.requiredWeeklyForDeadline)}/sem</strong>
-                                  {simProjection.dailyPace > 0 && (
-                                    simProjection.isOnTrackForDeadline
-                                      ? ' · Ritmo atual dentro do prazo'
-                                      : ` · Reforce +${formatCurrency(Math.max(0, simProjection.requiredDailyForDeadline - simProjection.dailyPace))}/dia`
+                                  {simProjection.isOnTrackForDeadline === true && ' · Dentro do prazo'}
+                                  {simProjection.isOnTrackForDeadline === false && simProjection.dailyPace > 0 && (
+                                    ` · Reforce +${formatCurrency(Math.max(0, simProjection.requiredWeeklyForDeadline - (simProjection.paceSourceLabel === 'Meta c/ prazo fixo' ? simProjection.actualWeeklyPace : simProjection.weeklyPace)))}/sem`
                                   )}
                                 </p>
                               )}
@@ -683,10 +712,10 @@ export function ReserveModal({
                                 Aporte p/ {simHorizonDays} dias
                               </span>
                               <span className="text-xs font-black text-indigo-600 dark:text-indigo-400 font-mono">
-                                {formatCurrency(requiredDaily)}/dia
+                                {formatCurrency(requiredWeekly)}/sem
                               </span>
                               <span className="block text-[9.5px] text-muted-foreground font-mono">
-                                ({formatCurrency(requiredWeekly)}/sem)
+                                ({formatCurrency(requiredDaily)}/dia)
                               </span>
                             </div>
 
@@ -707,18 +736,26 @@ export function ReserveModal({
 
                           {simProjection.dailyPace > 0 ? (
                             <p className="text-[10.5px] text-muted-foreground leading-snug">
-                              No ritmo atual (<strong className="text-foreground font-mono">{formatCurrency(simProjection.dailyPace)}/dia</strong>), esta meta será atingida em{' '}
+                              Seguindo <strong className="text-foreground">{simProjection.paceSourceLabel}</strong> (
+                              <strong className="text-foreground font-mono">
+                                {formatCurrency(simProjection.weeklyPace)}/sem
+                              </strong>{' '}
+                              · {formatCurrency(simProjection.dailyPace)}/dia), esta meta será atingida em{' '}
                               <strong className="text-indigo-600 dark:text-indigo-400">
                                 {simProjection.estimatedDays !== null ? formatEstimatedTimeline(simProjection.estimatedDays) : '--'}
                               </strong>
-                              {extraDailyNeeded > 0.05 && (
-                                <> — para fechar em {simHorizonDays}d, reforce <strong className="text-amber-600 dark:text-amber-400 font-mono">+{formatCurrency(extraDailyNeeded)}/dia</strong></>
+                              {simProjection.estimatedDateStr && (
+                                <span className="font-mono"> ({simProjection.estimatedDateStr})</span>
+                              )}
+                              {extraWeeklyNeeded > 0.5 && (
+                                <> — para fechar em {simHorizonDays}d, reforce <strong className="text-amber-600 dark:text-amber-400 font-mono">+{formatCurrency(extraWeeklyNeeded)}/sem</strong></>
                               )}.
                             </p>
                           ) : (
                             <p className="text-[10.5px] text-muted-foreground leading-snug">
                               Para atingir {formatCurrency(parsedNewGoal)} em {simHorizonDays} dias, reserve cerca de{' '}
-                              <strong className="text-indigo-600 dark:text-indigo-400 font-mono">{formatCurrency(requiredDaily)}/dia</strong>.
+                              <strong className="text-indigo-600 dark:text-indigo-400 font-mono">{formatCurrency(requiredWeekly)}/sem</strong>{' '}
+                              ({formatCurrency(requiredDaily)}/dia).
                             </p>
                           )}
                         </div>

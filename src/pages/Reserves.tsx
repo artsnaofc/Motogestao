@@ -34,6 +34,7 @@ import {
   calculateSuggestion, 
   getEffectiveAportesInPeriod,
   calculateReserveGoalProjection,
+  calculateConsolidatedReservesProjection,
   calculateReserveYieldStats,
   calculateReserveAporteBreakdown,
   calculateReserveWeeklyHistory,
@@ -46,7 +47,8 @@ import {
   RecurrenceFrequency,
   getTodayLocalDateStr,
   toDateInputString,
-  calculateReserveWeeklyProgress
+  calculateReserveWeeklyProgress,
+  isDividendReserveTx
 } from '../components/reserves/reserveUtils';
 import { recordReserveWeeklyGoalSnapshot } from '../lib/goalHistoryStorage';
 import { cacheManager } from '../lib/cacheManager';
@@ -223,7 +225,12 @@ export function Reserves() {
 
     const totalYield = Math.round(
       (reserveTransactions || [])
-        .filter(rt => rt.type === 'rendimento' && rt.payment_status !== 'pending' && (rt as any).status !== 'pending')
+        .filter(
+          rt =>
+            (rt.type === 'rendimento' || rt.category === 'Rendimento' || isDividendReserveTx(rt)) &&
+            rt.payment_status !== 'pending' &&
+            (rt as any).status !== 'pending'
+        )
         .reduce((sum, rt) => sum + Number(rt.amount || 0), 0) * 100
     ) / 100;
 
@@ -386,6 +393,14 @@ export function Reserves() {
       weeklyHistory,
     };
   }, [activeReserves, transactions, reserveTransactions, settings?.operational_expense_categories, settings?.user_id]);
+
+  const consolidatedProjection = useMemo(
+    () =>
+      calculateConsolidatedReservesProjection(activeReserves, transactions, reserveTransactions, {
+        operationalCategories: settings?.operational_expense_categories,
+      }),
+    [activeReserves, transactions, reserveTransactions, settings?.operational_expense_categories]
+  );
 
   // Seed baseline weekly goal snapshots for the current week so past weeks retain their target
   useEffect(() => {
@@ -1355,6 +1370,7 @@ export function Reserves() {
         weeklyRangeLabel={weeklySummary.weeklyRangeLabel}
         weeklyGoalCount={weeklySummary.weeklyGoalCount}
         weeklyHistory={weeklySummary.weeklyHistory}
+        consolidatedProjection={consolidatedProjection}
         onOpenWeeklyGoals={() => setShowWeeklyGoalsModal(true)}
         hideValues={hideValues}
         setHideValues={setHideValues}
@@ -1500,6 +1516,11 @@ export function Reserves() {
                 <ReserveCard
                   key={res.id}
                   reserve={res}
+                  isInvestmentReserve={
+                    settings?.default_investment_reserve_id
+                      ? res.id === settings.default_investment_reserve_id
+                      : /invest/i.test(res.name || '')
+                  }
                   reserveTransactions={reserveTransactions}
                   transactions={transactions}
                   globalPeriod={FIXED_SUGGESTION_PERIOD}

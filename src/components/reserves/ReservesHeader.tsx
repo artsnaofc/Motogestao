@@ -18,11 +18,12 @@ import {
   ChevronDown,
   ChevronUp,
   CheckCircle2,
-  XCircle
+  XCircle,
+  Clock
 } from 'lucide-react';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { formatCurrency } from './reserveUtils';
+import { formatCurrency, ConsolidatedReservesProjection } from './reserveUtils';
 
 export interface ConsolidatedWeeklyReserveHistoryItem {
   weekStartStr: string;
@@ -63,6 +64,7 @@ interface ReservesHeaderProps {
   weeklyRangeLabel?: string;
   weeklyGoalCount?: number;
   weeklyHistory?: ConsolidatedWeeklyReserveHistoryItem[];
+  consolidatedProjection?: ConsolidatedReservesProjection | null;
   onOpenWeeklyGoals?: () => void;
   hideValues?: boolean;
   setHideValues?: (hide: boolean) => void;
@@ -91,6 +93,7 @@ export function ReservesHeader({
   weeklyRangeLabel = '',
   weeklyGoalCount = 0,
   weeklyHistory = [],
+  consolidatedProjection = null,
   onOpenWeeklyGoals,
   hideValues,
   setHideValues
@@ -259,6 +262,35 @@ export function ReservesHeader({
                 Man: <strong className="text-teal-500">{hideValues ? '••' : formatCurrency(totalGoalManualAported)}</strong>
               </div>
             )}
+            {consolidatedProjection && consolidatedProjection.reservesWithGoalCount > 0 && (
+              <div
+                className="text-[9.5px] text-muted-foreground mt-0.5 truncate flex items-center gap-1"
+                title={
+                  consolidatedProjection.fullCompletionDateStr
+                    ? `Conclusão média: ${consolidatedProjection.weightedEstimatedDateStr} · Todas concluídas até ${consolidatedProjection.fullCompletionDateStr}`
+                    : undefined
+                }
+              >
+                <Clock className="w-2.5 h-2.5 text-emerald-500 shrink-0" />
+                {consolidatedProjection.pendingCount === 0 ? (
+                  <span className="font-bold text-emerald-600 dark:text-emerald-400">
+                    Metas concluídas
+                  </span>
+                ) : consolidatedProjection.weightedEstimatedDays !== null ? (
+                  <span className="truncate">
+                    Prev.{' '}
+                    <strong className="text-foreground">
+                      {consolidatedProjection.fullCompletionTimelineLabel || consolidatedProjection.weightedTimelineLabel}
+                    </strong>
+                    {consolidatedProjection.fullCompletionDateStr && (
+                      <span className="font-mono"> · {consolidatedProjection.fullCompletionDateStr}</span>
+                    )}
+                  </span>
+                ) : (
+                  <span className="opacity-75">Defina meta semanal p/ previsão</span>
+                )}
+              </div>
+            )}
           </div>
         </Card>
 
@@ -418,6 +450,36 @@ export function ReservesHeader({
                     </strong>
                   </span>
                 </div>
+
+                {/* Previsão Unificada de Conclusão seguindo o valor das metas */}
+                {consolidatedProjection && consolidatedProjection.pendingCount > 0 && consolidatedProjection.weightedEstimatedDays !== null && (
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] text-muted-foreground">
+                    <span className="inline-flex items-center gap-1 text-indigo-600 dark:text-indigo-400 font-bold">
+                      <Clock className="w-3 h-3 shrink-0" />
+                      <span>
+                        Conclusão no ritmo das metas:{' '}
+                        <strong className="text-foreground">
+                          {consolidatedProjection.weightedTimelineLabel}
+                        </strong>
+                        {consolidatedProjection.weightedEstimatedDateStr && (
+                          <span className="font-mono font-normal text-muted-foreground">
+                            {' '}({consolidatedProjection.weightedEstimatedDateStr})
+                          </span>
+                        )}
+                      </span>
+                    </span>
+                    {consolidatedProjection.fullCompletionDays !== null &&
+                      consolidatedProjection.fullCompletionDays > consolidatedProjection.weightedEstimatedDays &&
+                      consolidatedProjection.fullCompletionDateStr && (
+                        <span className="text-muted-foreground">
+                          · Todas em{' '}
+                          <strong className="text-foreground">{consolidatedProjection.fullCompletionTimelineLabel}</strong>
+                          {' '}({consolidatedProjection.fullCompletionDateStr}
+                          {consolidatedProjection.slowestReserveName ? ` · ${consolidatedProjection.slowestReserveName}` : ''})
+                        </span>
+                      )}
+                  </div>
+                )}
               </div>
             </div>
 

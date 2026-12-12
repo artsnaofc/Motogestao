@@ -11,6 +11,7 @@ import {
   PiggyBank,
   History,
   SlidersHorizontal,
+  Clock,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -20,6 +21,8 @@ import {
   formatCurrency,
   calculateReserveWeeklyProgress,
   calculateReserveWeeklyHistory,
+  calculateReserveGoalProjection,
+  calculateConsolidatedReservesProjection,
 } from './reserveUtils';
 import { toast } from '@/lib/toast';
 
@@ -89,6 +92,7 @@ export function WeeklyGoalsModal({
     let totalRule = 0;
     let totalManual = 0;
     let weekRange = '';
+    const simulatedList: Reserve[] = [];
 
     activeReserves.forEach(r => {
       const d = drafts[r.id];
@@ -103,6 +107,7 @@ export function WeeklyGoalsModal({
             weekly_goal_include_manual: d.includeManual,
           }
         : r;
+      simulatedList.push(simulated);
 
       const prog = calculateReserveWeeklyProgress(simulated, transactions, reserveTransactions, {
         operationalCategories,
@@ -125,8 +130,14 @@ export function WeeklyGoalsModal({
     totalRule = Math.round(totalRule * 100) / 100;
     totalManual = Math.round(totalManual * 100) / 100;
     const pct = totalTarget > 0 ? Math.min(100, Math.round((totalCounted / totalTarget) * 100)) : 0;
+    const consolidatedProj = calculateConsolidatedReservesProjection(
+      simulatedList,
+      transactions,
+      reserveTransactions,
+      { operationalCategories }
+    );
 
-    return { totalTarget, totalCounted, totalRule, totalManual, pct, weekRange };
+    return { totalTarget, totalCounted, totalRule, totalManual, pct, weekRange, consolidatedProj };
   }, [activeReserves, drafts, transactions, reserveTransactions, operationalCategories]);
 
   const reservesHistories = useMemo(() => {
@@ -308,6 +319,30 @@ export function WeeklyGoalsModal({
               </div>
             )}
           </div>
+
+          {previewSummary.consolidatedProj.pendingCount > 0 && previewSummary.consolidatedProj.weightedEstimatedDays !== null && (
+            <div className="flex flex-wrap items-center justify-between gap-2 text-[10.5px] pt-1 border-t border-border/40 text-muted-foreground">
+              <span className="inline-flex items-center gap-1 font-semibold text-indigo-600 dark:text-indigo-400">
+                <Clock className="w-3 h-3 shrink-0" />
+                <span>
+                  Previsão das metas nesse ritmo:{' '}
+                  <strong className="text-foreground">{previewSummary.consolidatedProj.weightedTimelineLabel}</strong>
+                  {previewSummary.consolidatedProj.weightedEstimatedDateStr && (
+                    <span className="font-mono font-normal text-muted-foreground">
+                      {' '}({previewSummary.consolidatedProj.weightedEstimatedDateStr})
+                    </span>
+                  )}
+                </span>
+              </span>
+              {previewSummary.consolidatedProj.fullCompletionDays !== null &&
+                previewSummary.consolidatedProj.fullCompletionDays > previewSummary.consolidatedProj.weightedEstimatedDays &&
+                previewSummary.consolidatedProj.fullCompletionDateStr && (
+                  <span className="font-mono text-[10px]">
+                    Todas até <strong className="text-foreground">{previewSummary.consolidatedProj.fullCompletionDateStr}</strong>
+                  </span>
+                )}
+            </div>
+          )}
         </div>
 
         {/* Tab Body */}
@@ -331,6 +366,9 @@ export function WeeklyGoalsModal({
                   weekly_goal_include_manual: d.includeManual,
                 };
                 const prog = calculateReserveWeeklyProgress(simulated, transactions, reserveTransactions, {
+                  operationalCategories,
+                });
+                const proj = calculateReserveGoalProjection(simulated, transactions, reserveTransactions, {
                   operationalCategories,
                 });
 
@@ -494,6 +532,41 @@ export function WeeklyGoalsModal({
                           />
                           <span>Contar aportes manuais</span>
                         </label>
+                      </div>
+                    )}
+
+                    {proj.hasGoal && (
+                      <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-border/40 text-[10px] text-muted-foreground">
+                        <span>
+                          Meta objetivo:{' '}
+                          <strong className="font-mono text-foreground">
+                            {hideValues ? 'R$ •••' : formatCurrency(res.meta_objetivo || 0)}
+                          </strong>
+                          {!proj.isReached && (
+                            <span className="font-mono">
+                              {' '}· faltam {hideValues ? '••' : formatCurrency(proj.remaining)}
+                            </span>
+                          )}
+                        </span>
+                        {proj.isReached ? (
+                          <span className="font-bold text-emerald-600 dark:text-emerald-400">
+                            ✓ Meta atingida
+                          </span>
+                        ) : proj.estimatedDays !== null ? (
+                          <span className="inline-flex items-center gap-1 font-bold text-indigo-600 dark:text-indigo-400">
+                            <Clock className="w-3 h-3 shrink-0" />
+                            <span>
+                              {proj.timelineLabel}
+                              {proj.estimatedDateStr && (
+                                <span className="font-mono font-normal text-muted-foreground">
+                                  {' '}({proj.estimatedDateStr})
+                                </span>
+                              )}
+                            </span>
+                          </span>
+                        ) : (
+                          <span className="opacity-75">Sem ritmo definido p/ concluir</span>
+                        )}
                       </div>
                     )}
                   </div>

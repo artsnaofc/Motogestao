@@ -75,6 +75,7 @@ interface ReserveCardProps {
   onConfigureWeeklyGoal?: (reserve: Reserve) => void;
   onApplyWeeklyRemaining?: (reserve: Reserve, amount: number) => void;
   operationalCategories?: string[];
+  isInvestmentReserve?: boolean;
   hideValues?: boolean;
 }
 
@@ -101,6 +102,7 @@ export function ReserveCard({
   onConfigureWeeklyGoal,
   onApplyWeeklyRemaining,
   operationalCategories,
+  isInvestmentReserve,
   hideValues
 }: ReserveCardProps) {
   const [showMenu, setShowMenu] = useState(false);
@@ -451,27 +453,40 @@ export function ReserveCard({
               </div>
 
               {!isGoalReached && !isInactive && projection.hasGoal && (
-                <div
-                  className="flex items-center justify-between gap-2 text-[10px] text-muted-foreground font-medium"
-                  title={
-                    projection.estimatedDateStr
-                      ? `Previsão de conclusão: ${projection.estimatedDateStr} (ritmo de ${formatCurrency(projection.dailyPace)}/dia)`
-                      : 'Sem histórico suficiente nos últimos 30 dias para estimar prazo'
-                  }
-                >
-                  <span className="truncate font-mono">
-                    Faltam <strong className="text-foreground">{hideValues ? 'R$ •••' : formatCurrency(projection.remaining)}</strong>
-                  </span>
-                  {projection.estimatedDays !== null ? (
-                    <span className={`inline-flex items-center gap-1 font-bold shrink-0 ${boostActive ? 'text-amber-600 dark:text-amber-400' : 'text-indigo-600 dark:text-indigo-400'}`}>
-                      {boostActive ? <Rocket className="w-2.5 h-2.5" /> : <Clock className="w-2.5 h-2.5" />}
-                      <span>
-                        {projection.timelineLabel}
-                        {boostSpeedup?.daysSaved && boostSpeedup.daysSaved > 0 ? ` (-${boostSpeedup.daysSaved}d)` : ''}
-                      </span>
+                <div className="space-y-1">
+                  <div
+                    className="flex items-center justify-between gap-2 text-[10px] text-muted-foreground font-medium"
+                    title={
+                      projection.estimatedDateStr
+                        ? `Previsão de conclusão: ${projection.estimatedDateStr} (${projection.paceSourceLabel}: ${formatCurrency(projection.weeklyPace)}/sem · ${formatCurrency(projection.dailyPace)}/dia)`
+                        : 'Defina uma meta semanal ou regra ativa para estimar o prazo de conclusão'
+                    }
+                  >
+                    <span className="truncate font-mono">
+                      Faltam <strong className="text-foreground">{hideValues ? 'R$ •••' : formatCurrency(projection.remaining)}</strong>
                     </span>
-                  ) : (
-                    <span className="text-[9.5px] opacity-70 shrink-0">Sem ritmo p/ prazo</span>
+                    {projection.estimatedDays !== null ? (
+                      <span className={`inline-flex items-center gap-1 font-bold shrink-0 ${boostActive ? 'text-amber-600 dark:text-amber-400' : 'text-indigo-600 dark:text-indigo-400'}`}>
+                        {boostActive ? <Rocket className="w-2.5 h-2.5" /> : <Clock className="w-2.5 h-2.5" />}
+                        <span>
+                          {projection.timelineLabel}
+                          {boostSpeedup?.daysSaved && boostSpeedup.daysSaved > 0 ? ` (-${boostSpeedup.daysSaved}d)` : ''}
+                        </span>
+                      </span>
+                    ) : (
+                      <span className="text-[9.5px] opacity-70 shrink-0">Sem meta/ritmo p/ prazo</span>
+                    )}
+                  </div>
+
+                  {projection.estimatedDays !== null && projection.estimatedDateStr && (
+                    <div className="flex items-center justify-between gap-2 text-[9.5px] text-muted-foreground">
+                      <span className="truncate">
+                        {projection.paceSourceLabel} ({hideValues ? '••' : `${formatCurrency(projection.weeklyPace)}/sem`})
+                      </span>
+                      <span className="font-mono font-semibold text-foreground/80 shrink-0">
+                        Prev. {projection.estimatedDateStr}
+                      </span>
+                    </div>
                   )}
                 </div>
               )}
@@ -481,10 +496,17 @@ export function ReserveCard({
                   className={`flex items-center justify-between gap-2 px-2 py-1 rounded-lg border text-[10px] font-semibold ${
                     projection.isDeadlineExpired
                       ? 'bg-rose-500/10 border-rose-500/25 text-rose-700 dark:text-rose-300'
-                      : projection.isOnTrackForDeadline
+                      : projection.isOnTrackForDeadline === true
                         ? 'bg-emerald-500/10 border-emerald-500/25 text-emerald-700 dark:text-emerald-300'
-                        : 'bg-amber-500/10 border-amber-500/25 text-amber-700 dark:text-amber-300'
+                        : projection.isOnTrackForDeadline === false
+                          ? 'bg-amber-500/10 border-amber-500/25 text-amber-700 dark:text-amber-300'
+                          : 'bg-indigo-500/10 border-indigo-500/25 text-indigo-700 dark:text-indigo-300'
                   }`}
+                  title={
+                    projection.requiredWeeklyForDeadline !== null
+                      ? `Necessário ${formatCurrency(projection.requiredWeeklyForDeadline)}/sem (${formatCurrency(projection.requiredDailyForDeadline)}/dia) para concluir até ${projection.targetDateDisplay}`
+                      : undefined
+                  }
                 >
                   <span className="inline-flex items-center gap-1 truncate">
                     <Calendar className="w-2.5 h-2.5 shrink-0" />
@@ -496,183 +518,311 @@ export function ReserveCard({
                     </span>
                   </span>
                   <span className="font-mono font-black shrink-0">
-                    {hideValues ? 'R$ ••/dia' : `${formatCurrency(projection.requiredDailyForDeadline)}/dia`}
+                    {hideValues
+                      ? 'R$ ••/sem'
+                      : projection.requiredWeeklyForDeadline !== null && (projection.daysUntilTarget ?? 0) >= 7
+                        ? `${formatCurrency(projection.requiredWeeklyForDeadline)}/sem`
+                        : `${formatCurrency(projection.requiredDailyForDeadline)}/dia`}
                   </span>
                 </div>
               )}
             </div>
           )}
 
-          {/* Detalhamento de Aportes na Meta da Reserva (Sugestão vs Manual) */}
-          {(hasGoal || aporteBreakdown.totalAportes > 0 || aporteBreakdown.initialBalance > 0) && (
-            <div className="mt-2 pt-2 border-t border-border/50 space-y-1.5 text-[10px]">
-              <div className="flex items-center justify-between gap-2">
-                <span className="font-bold text-muted-foreground">
-                  Origem dos Aportes {hasGoal ? 'na Meta' : 'na Reserva'}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setShowGoalDetails(prev => !prev)}
-                  className="inline-flex items-center gap-0.5 text-[10px] font-bold text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer shrink-0"
-                >
-                  <span>{showGoalDetails ? 'Ocultar detalhes' : 'Detalhar'}</span>
-                  {showGoalDetails ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
-                </button>
-              </div>
+          {/* Detalhamento de Aportes na Meta da Reserva (Sugestão vs Manual vs Rendimentos) */}
+          {(hasGoal || aporteBreakdown.totalInflowsWithYield > 0 || aporteBreakdown.initialBalance > 0) && (() => {
+            const showInvestmentSplit =
+              Boolean(isInvestmentReserve) || aporteBreakdown.dividendYieldTotal > 0;
+            const showYieldCard = aporteBreakdown.yieldTotal > 0 || showInvestmentSplit;
+            const hasRecentItems =
+              aporteBreakdown.recentSuggestionItems.length > 0 ||
+              aporteBreakdown.recentManualItems.length > 0 ||
+              aporteBreakdown.recentDividendYieldItems.length > 0 ||
+              aporteBreakdown.recentBoxYieldItems.length > 0;
 
-              {aporteBreakdown.totalAportes > 0 && (
-                <div className="w-full bg-muted/70 h-1.5 rounded-full overflow-hidden flex">
-                  {aporteBreakdown.suggestionSharePct > 0 && (
-                    <div
-                      className="h-full bg-indigo-500 transition-all duration-500"
-                      style={{ width: `${aporteBreakdown.suggestionSharePct}%` }}
-                      title={`Pela Sugestão: ${formatCurrency(aporteBreakdown.suggestionAportesTotal)} (${aporteBreakdown.suggestionSharePct}%)`}
-                    />
-                  )}
-                  {aporteBreakdown.manualSharePct > 0 && (
-                    <div
-                      className="h-full bg-teal-500 transition-all duration-500"
-                      style={{ width: `${aporteBreakdown.manualSharePct}%` }}
-                      title={`Manual: ${formatCurrency(aporteBreakdown.manualAportesTotal)} (${aporteBreakdown.manualSharePct}%)`}
-                    />
-                  )}
-                </div>
-              )}
-
-              <div className="grid grid-cols-2 gap-2">
-                <div className="p-1.5 rounded-lg bg-indigo-500/[0.06] border border-indigo-500/15 space-y-0.5">
-                  <div className="flex items-center justify-between gap-1 text-[9.5px] text-muted-foreground">
-                    <span className="inline-flex items-center gap-1 font-bold text-indigo-600 dark:text-indigo-400">
-                      <span className="w-1.5 h-1.5 rounded-xs bg-indigo-500" />
-                      Sugestão
-                    </span>
-                    <span className="font-mono">{aporteBreakdown.suggestionAportesCount}x</span>
-                  </div>
-                  <div className="font-mono font-black text-foreground tabular-nums text-[11px]">
-                    {hideValues ? 'R$ •••' : formatCurrency(aporteBreakdown.suggestionAportesTotal)}
-                  </div>
-                  <div className="text-[9px] text-muted-foreground font-mono">
-                    {hasGoal
-                      ? `${aporteBreakdown.suggestionPctOfGoal}% da meta`
-                      : `${aporteBreakdown.suggestionSharePct}% dos aportes`}
-                  </div>
+            return (
+              <div className="mt-2 pt-2 border-t border-border/50 space-y-1.5 text-[10px]">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-bold text-muted-foreground">
+                    Origem dos Aportes {hasGoal ? 'na Meta' : 'na Reserva'}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setShowGoalDetails(prev => !prev)}
+                    className="inline-flex items-center gap-0.5 text-[10px] font-bold text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer shrink-0"
+                  >
+                    <span>{showGoalDetails ? 'Ocultar detalhes' : 'Detalhar'}</span>
+                    {showGoalDetails ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
+                  </button>
                 </div>
 
-                <div className="p-1.5 rounded-lg bg-teal-500/[0.06] border border-teal-500/15 space-y-0.5">
-                  <div className="flex items-center justify-between gap-1 text-[9.5px] text-muted-foreground">
-                    <span className="inline-flex items-center gap-1 font-bold text-teal-600 dark:text-teal-400">
-                      <span className="w-1.5 h-1.5 rounded-xs bg-teal-500" />
-                      Manual
-                    </span>
-                    <span className="font-mono">{aporteBreakdown.manualAportesCount}x</span>
+                {aporteBreakdown.totalInflowsWithYield > 0 && (
+                  <div className="w-full bg-muted/70 h-1.5 rounded-full overflow-hidden flex">
+                    {aporteBreakdown.suggestionSharePct > 0 && (
+                      <div
+                        className="h-full bg-indigo-500 transition-all duration-500"
+                        style={{ width: `${aporteBreakdown.suggestionSharePct}%` }}
+                        title={`Pela Sugestão: ${formatCurrency(aporteBreakdown.suggestionAportesTotal)} (${aporteBreakdown.suggestionSharePct}%)`}
+                      />
+                    )}
+                    {aporteBreakdown.manualSharePct > 0 && (
+                      <div
+                        className="h-full bg-teal-500 transition-all duration-500"
+                        style={{ width: `${aporteBreakdown.manualSharePct}%` }}
+                        title={`Manual: ${formatCurrency(aporteBreakdown.manualAportesTotal)} (${aporteBreakdown.manualSharePct}%)`}
+                      />
+                    )}
+                    {aporteBreakdown.yieldSharePct > 0 && (
+                      <div
+                        className="h-full bg-blue-500 transition-all duration-500"
+                        style={{ width: `${aporteBreakdown.yieldSharePct}%` }}
+                        title={`Rendimentos: ${formatCurrency(aporteBreakdown.yieldTotal)} (${aporteBreakdown.yieldSharePct}%)`}
+                      />
+                    )}
                   </div>
-                  <div className="font-mono font-black text-foreground tabular-nums text-[11px]">
-                    {hideValues ? 'R$ •••' : formatCurrency(aporteBreakdown.manualAportesTotal)}
+                )}
+
+                <div className="grid grid-cols-2 gap-2">
+                  <div className="p-1.5 rounded-lg bg-indigo-500/[0.06] border border-indigo-500/15 space-y-0.5">
+                    <div className="flex items-center justify-between gap-1 text-[9.5px] text-muted-foreground">
+                      <span className="inline-flex items-center gap-1 font-bold text-indigo-600 dark:text-indigo-400">
+                        <span className="w-1.5 h-1.5 rounded-xs bg-indigo-500" />
+                        Sugestão
+                      </span>
+                      <span className="font-mono">{aporteBreakdown.suggestionAportesCount}x</span>
+                    </div>
+                    <div className="font-mono font-black text-foreground tabular-nums text-[11px]">
+                      {hideValues ? 'R$ •••' : formatCurrency(aporteBreakdown.suggestionAportesTotal)}
+                    </div>
+                    <div className="text-[9px] text-muted-foreground font-mono">
+                      {hasGoal
+                        ? `${aporteBreakdown.suggestionPctOfGoal}% da meta`
+                        : `${aporteBreakdown.suggestionSharePct}% das entradas`}
+                    </div>
                   </div>
-                  <div className="text-[9px] text-muted-foreground font-mono">
-                    {hasGoal
-                      ? `${aporteBreakdown.manualPctOfGoal}% da meta`
-                      : `${aporteBreakdown.manualSharePct}% dos aportes`}
+
+                  <div className="p-1.5 rounded-lg bg-teal-500/[0.06] border border-teal-500/15 space-y-0.5">
+                    <div className="flex items-center justify-between gap-1 text-[9.5px] text-muted-foreground">
+                      <span className="inline-flex items-center gap-1 font-bold text-teal-600 dark:text-teal-400">
+                        <span className="w-1.5 h-1.5 rounded-xs bg-teal-500" />
+                        Manual
+                      </span>
+                      <span className="font-mono">{aporteBreakdown.manualAportesCount}x</span>
+                    </div>
+                    <div className="font-mono font-black text-foreground tabular-nums text-[11px]">
+                      {hideValues ? 'R$ •••' : formatCurrency(aporteBreakdown.manualAportesTotal)}
+                    </div>
+                    <div className="text-[9px] text-muted-foreground font-mono">
+                      {hasGoal
+                        ? `${aporteBreakdown.manualPctOfGoal}% da meta`
+                        : `${aporteBreakdown.manualSharePct}% das entradas`}
+                    </div>
                   </div>
                 </div>
-              </div>
 
-              {showGoalDetails && (
-                <div className="p-2.5 rounded-xl bg-muted/25 border border-border/60 space-y-2 text-[10px]">
-                  <div className="space-y-1">
-                    <div className="flex items-center justify-between font-mono">
-                      <span className="text-muted-foreground font-sans">Saldo inicial:</span>
-                      <span className="font-bold text-foreground">
-                        {hideValues ? 'R$ •••' : formatCurrency(aporteBreakdown.initialBalance)}
-                      </span>
-                    </div>
-                    <div className="flex items-center justify-between font-mono">
-                      <span className="text-indigo-600 dark:text-indigo-400 font-sans font-semibold">
-                        Aportes pela Sugestão ({aporteBreakdown.suggestionAportesCount}):
-                      </span>
-                      <span className="font-black text-foreground">
-                        +{hideValues ? 'R$ •••' : formatCurrency(aporteBreakdown.suggestionAportesTotal)}
-                      </span>
-                    </div>
-                    <div className="flex items-center justify-between font-mono">
-                      <span className="text-teal-600 dark:text-teal-400 font-sans font-semibold">
-                        Aportes Manuais ({aporteBreakdown.manualAportesCount}):
-                      </span>
-                      <span className="font-black text-foreground">
-                        +{hideValues ? 'R$ •••' : formatCurrency(aporteBreakdown.manualAportesTotal)}
-                      </span>
-                    </div>
-                    {aporteBreakdown.yieldTotal > 0 && (
-                      <div className="flex items-center justify-between font-mono">
-                        <span className="text-blue-600 dark:text-blue-400 font-sans">
-                          Rendimentos ({aporteBreakdown.yieldCount}):
+                {showYieldCard && (
+                  <div className="p-1.5 rounded-lg bg-blue-500/[0.06] border border-blue-500/15 space-y-0.5">
+                    <div className="flex items-center justify-between gap-2 text-[9.5px] text-muted-foreground">
+                      <span className="inline-flex items-center gap-1 font-bold text-blue-600 dark:text-blue-400 truncate">
+                        <span className="w-1.5 h-1.5 rounded-xs bg-blue-500 shrink-0" />
+                        <span className="truncate">
+                          {showInvestmentSplit ? 'Rendimentos (Caixinha + Proventos)' : 'Rendimentos'}
                         </span>
-                        <span className="font-bold text-blue-600 dark:text-blue-400">
-                          +{hideValues ? 'R$ •••' : formatCurrency(aporteBreakdown.yieldTotal)}
+                      </span>
+                      <span className="font-mono shrink-0">{aporteBreakdown.yieldCount}x</span>
+                    </div>
+                    <div className="flex items-baseline justify-between gap-2">
+                      <span className="font-mono font-black text-foreground tabular-nums text-[11px]">
+                        {hideValues ? 'R$ •••' : formatCurrency(aporteBreakdown.yieldTotal)}
+                      </span>
+                      <span className="text-[9px] text-muted-foreground font-mono shrink-0">
+                        {hasGoal
+                          ? `${aporteBreakdown.yieldPctOfGoal}% da meta`
+                          : `${aporteBreakdown.yieldSharePct}% das entradas`}
+                      </span>
+                    </div>
+                    {showInvestmentSplit && (
+                      <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 pt-0.5 border-t border-blue-500/10 text-[9px] text-muted-foreground font-mono">
+                        <span>
+                          Caixinha ({aporteBreakdown.boxYieldCount}x):{' '}
+                          <strong className="text-blue-600 dark:text-blue-400">
+                            {hideValues ? '••' : formatCurrency(aporteBreakdown.boxYieldTotal)}
+                          </strong>
+                        </span>
+                        <span>
+                          Proventos ({aporteBreakdown.dividendYieldCount}x):{' '}
+                          <strong className="text-emerald-600 dark:text-emerald-400">
+                            {hideValues ? '••' : formatCurrency(aporteBreakdown.dividendYieldTotal)}
+                          </strong>
                         </span>
                       </div>
                     )}
-                    {aporteBreakdown.withdrawalsTotal > 0 && (
+                  </div>
+                )}
+
+                {showGoalDetails && (
+                  <div className="p-2.5 rounded-xl bg-muted/25 border border-border/60 space-y-2 text-[10px]">
+                    <div className="space-y-1">
                       <div className="flex items-center justify-between font-mono">
-                        <span className="text-rose-500 font-sans">
-                          Resgates / Usos ({aporteBreakdown.withdrawalsCount}):
-                        </span>
-                        <span className="font-bold text-rose-500">
-                          -{hideValues ? 'R$ •••' : formatCurrency(aporteBreakdown.withdrawalsTotal)}
+                        <span className="text-muted-foreground font-sans">Saldo inicial:</span>
+                        <span className="font-bold text-foreground">
+                          {hideValues ? 'R$ •••' : formatCurrency(aporteBreakdown.initialBalance)}
                         </span>
                       </div>
+                      <div className="flex items-center justify-between font-mono">
+                        <span className="text-indigo-600 dark:text-indigo-400 font-sans font-semibold">
+                          Aportes pela Sugestão ({aporteBreakdown.suggestionAportesCount}):
+                        </span>
+                        <span className="font-black text-foreground">
+                          +{hideValues ? 'R$ •••' : formatCurrency(aporteBreakdown.suggestionAportesTotal)}
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between font-mono">
+                        <span className="text-teal-600 dark:text-teal-400 font-sans font-semibold">
+                          Aportes Manuais ({aporteBreakdown.manualAportesCount}):
+                        </span>
+                        <span className="font-black text-foreground">
+                          +{hideValues ? 'R$ •••' : formatCurrency(aporteBreakdown.manualAportesTotal)}
+                        </span>
+                      </div>
+                      {(aporteBreakdown.yieldTotal > 0 || showInvestmentSplit) && (
+                        <div className="space-y-0.5">
+                          <div className="flex items-center justify-between font-mono">
+                            <span className="text-blue-600 dark:text-blue-400 font-sans font-semibold">
+                              Rendimentos ({aporteBreakdown.yieldCount}):
+                            </span>
+                            <span className="font-bold text-blue-600 dark:text-blue-400">
+                              +{hideValues ? 'R$ •••' : formatCurrency(aporteBreakdown.yieldTotal)}
+                            </span>
+                          </div>
+                          {showInvestmentSplit && (
+                            <div className="pl-2.5 space-y-0.5 border-l border-blue-500/25 text-[9.5px]">
+                              <div className="flex items-center justify-between font-mono">
+                                <span className="text-muted-foreground font-sans">
+                                  Caixinha ({aporteBreakdown.boxYieldCount}):
+                                </span>
+                                <span className="font-semibold text-blue-600 dark:text-blue-400">
+                                  +{hideValues ? '••' : formatCurrency(aporteBreakdown.boxYieldTotal)}
+                                </span>
+                              </div>
+                              <div className="flex items-center justify-between font-mono">
+                                <span className="text-muted-foreground font-sans">
+                                  Proventos ({aporteBreakdown.dividendYieldCount}):
+                                </span>
+                                <span className="font-semibold text-emerald-600 dark:text-emerald-400">
+                                  +{hideValues ? '••' : formatCurrency(aporteBreakdown.dividendYieldTotal)}
+                                </span>
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      )}
+                      {aporteBreakdown.withdrawalsTotal > 0 && (
+                        <div className="flex items-center justify-between font-mono">
+                          <span className="text-rose-500 font-sans">
+                            Resgates / Usos ({aporteBreakdown.withdrawalsCount}):
+                          </span>
+                          <span className="font-bold text-rose-500">
+                            -{hideValues ? 'R$ •••' : formatCurrency(aporteBreakdown.withdrawalsTotal)}
+                          </span>
+                        </div>
+                      )}
+                      <div className="flex items-center justify-between font-mono pt-1 border-t border-border/50">
+                        <span className="text-foreground font-sans font-bold">Total aportado (Sug. + Manual):</span>
+                        <span className="font-black text-foreground">
+                          {hideValues ? 'R$ •••' : formatCurrency(aporteBreakdown.totalAportes)}
+                        </span>
+                      </div>
+                      {aporteBreakdown.yieldTotal > 0 && (
+                        <div className="flex items-center justify-between font-mono">
+                          <span className="text-muted-foreground font-sans font-semibold">Total c/ Rendimentos:</span>
+                          <span className="font-black text-blue-600 dark:text-blue-400">
+                            {hideValues ? 'R$ •••' : formatCurrency(aporteBreakdown.totalInflowsWithYield)}
+                          </span>
+                        </div>
+                      )}
+                    </div>
+
+                    {hasRecentItems && (
+                      <div className="pt-1.5 border-t border-border/50 space-y-1.5">
+                        {aporteBreakdown.recentSuggestionItems.length > 0 && (
+                          <div className="space-y-0.5">
+                            <div className="text-[9.5px] font-black text-indigo-600 dark:text-indigo-400 uppercase tracking-wider">
+                              Últimos pela Sugestão
+                            </div>
+                            {aporteBreakdown.recentSuggestionItems.slice(0, 3).map(item => (
+                              <div key={item.id} className="flex items-center justify-between gap-2 text-[9.5px]">
+                                <span className="text-muted-foreground truncate">
+                                  <span className="font-mono">{formatDateDisplay(item.date)}</span> · {item.description}
+                                </span>
+                                <span className="font-mono font-bold text-foreground shrink-0">
+                                  {hideValues ? '••' : formatCurrency(item.amount)}
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+
+                        {aporteBreakdown.recentManualItems.length > 0 && (
+                          <div className="space-y-0.5">
+                            <div className="text-[9.5px] font-black text-teal-600 dark:text-teal-400 uppercase tracking-wider">
+                              Últimos Manuais
+                            </div>
+                            {aporteBreakdown.recentManualItems.slice(0, 3).map(item => (
+                              <div key={item.id} className="flex items-center justify-between gap-2 text-[9.5px]">
+                                <span className="text-muted-foreground truncate">
+                                  <span className="font-mono">{formatDateDisplay(item.date)}</span> · {item.description}
+                                </span>
+                                <span className="font-mono font-bold text-foreground shrink-0">
+                                  {hideValues ? '••' : formatCurrency(item.amount)}
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+
+                        {aporteBreakdown.recentDividendYieldItems.length > 0 && (
+                          <div className="space-y-0.5">
+                            <div className="text-[9.5px] font-black text-emerald-600 dark:text-emerald-400 uppercase tracking-wider">
+                              Últimos Proventos (Rendimento)
+                            </div>
+                            {aporteBreakdown.recentDividendYieldItems.slice(0, 3).map(item => (
+                              <div key={item.id} className="flex items-center justify-between gap-2 text-[9.5px]">
+                                <span className="text-muted-foreground truncate">
+                                  <span className="font-mono">{formatDateDisplay(item.date)}</span> · {item.description}
+                                </span>
+                                <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400 shrink-0">
+                                  +{hideValues ? '••' : formatCurrency(item.amount)}
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+
+                        {aporteBreakdown.recentBoxYieldItems.length > 0 && (
+                          <div className="space-y-0.5">
+                            <div className="text-[9.5px] font-black text-blue-600 dark:text-blue-400 uppercase tracking-wider">
+                              Últimos Rendimentos (Caixinha)
+                            </div>
+                            {aporteBreakdown.recentBoxYieldItems.slice(0, 3).map(item => (
+                              <div key={item.id} className="flex items-center justify-between gap-2 text-[9.5px]">
+                                <span className="text-muted-foreground truncate">
+                                  <span className="font-mono">{formatDateDisplay(item.date)}</span> · {item.description}
+                                </span>
+                                <span className="font-mono font-bold text-blue-600 dark:text-blue-400 shrink-0">
+                                  +{hideValues ? '••' : formatCurrency(item.amount)}
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
                     )}
-                    <div className="flex items-center justify-between font-mono pt-1 border-t border-border/50">
-                      <span className="text-foreground font-sans font-bold">Total aportado (Sug. + Manual):</span>
-                      <span className="font-black text-foreground">
-                        {hideValues ? 'R$ •••' : formatCurrency(aporteBreakdown.totalAportes)}
-                      </span>
-                    </div>
                   </div>
-
-                  {(aporteBreakdown.recentSuggestionItems.length > 0 || aporteBreakdown.recentManualItems.length > 0) && (
-                    <div className="pt-1.5 border-t border-border/50 space-y-1.5">
-                      {aporteBreakdown.recentSuggestionItems.length > 0 && (
-                        <div className="space-y-0.5">
-                          <div className="text-[9.5px] font-black text-indigo-600 dark:text-indigo-400 uppercase tracking-wider">
-                            Últimos pela Sugestão
-                          </div>
-                          {aporteBreakdown.recentSuggestionItems.slice(0, 3).map(item => (
-                            <div key={item.id} className="flex items-center justify-between gap-2 text-[9.5px]">
-                              <span className="text-muted-foreground truncate">
-                                <span className="font-mono">{formatDateDisplay(item.date)}</span> · {item.description}
-                              </span>
-                              <span className="font-mono font-bold text-foreground shrink-0">
-                                {hideValues ? '••' : formatCurrency(item.amount)}
-                              </span>
-                            </div>
-                          ))}
-                        </div>
-                      )}
-
-                      {aporteBreakdown.recentManualItems.length > 0 && (
-                        <div className="space-y-0.5">
-                          <div className="text-[9.5px] font-black text-teal-600 dark:text-teal-400 uppercase tracking-wider">
-                            Últimos Manuais
-                          </div>
-                          {aporteBreakdown.recentManualItems.slice(0, 3).map(item => (
-                            <div key={item.id} className="flex items-center justify-between gap-2 text-[9.5px]">
-                              <span className="text-muted-foreground truncate">
-                                <span className="font-mono">{formatDateDisplay(item.date)}</span> · {item.description}
-                              </span>
-                              <span className="font-mono font-bold text-foreground shrink-0">
-                                {hideValues ? '••' : formatCurrency(item.amount)}
-                              </span>
-                            </div>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-                  )}
-                </div>
-              )}
-            </div>
-          )}
+                )}
+              </div>
+            );
+          })()}
 
           {/* Weekly Contribution Goal Strip (Meta Semanal de Aportes) */}
           {!isInactive && (weeklyProgress.hasTarget || weeklyProgress.weeklyTotalAportes > 0 || weeklyHistory.length > 0) && (
@@ -951,18 +1101,6 @@ export function ReserveCard({
               </button>
             )}
           </div>
-
-          {totalYield > 0 && (
-            <span className="text-[10px] font-bold text-emerald-600 dark:text-emerald-400 flex items-center gap-1 font-mono">
-              <TrendingUp className="w-2.5 h-2.5" />
-              <span>{hideValues ? '+R$ •••••' : `+${formatCurrency(totalYield)}`}</span>
-              {yieldStats.yieldPct > 0 && (
-                <span className="px-1 py-0.2 rounded bg-emerald-500/10 border border-emerald-500/20 text-[9px]">
-                  +{yieldStats.yieldPct.toFixed(1)}%
-                </span>
-              )}
-            </span>
-          )}
         </div>
 
         {/* Suggestion Callout (if pending) */}

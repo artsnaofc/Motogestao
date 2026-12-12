@@ -1,14 +1,20 @@
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { PiggyBank, ArrowRight, TrendingUp, Wrench, Wallet } from 'lucide-react';
+import { PiggyBank, ArrowRight, TrendingUp, Wrench, Wallet, Clock } from 'lucide-react';
 import { isWithinInterval } from 'date-fns';
-import { iconOptions } from '../reserves/reserveUtils';
+import {
+  iconOptions,
+  calculateReserveGoalProjection,
+  calculateConsolidatedReservesProjection,
+} from '../reserves/reserveUtils';
 import { parseLocalDate } from './dashboardUtils';
 
 interface DashboardReservesRowProps {
   reserves: any[];
   sortedReservesByLastTransaction: any[];
   reserveTransactions: any[];
+  transactions?: any[];
+  operationalCategories?: string[];
   reserveMovimentacaoPeriod: number;
   totalDepositedInReservesPeriod: number;
   totalUtilizadosInReservesPeriod: number;
@@ -26,6 +32,8 @@ export function DashboardReservesRow({
   reserves,
   sortedReservesByLastTransaction,
   reserveTransactions,
+  transactions = [],
+  operationalCategories,
   reserveMovimentacaoPeriod,
   totalDepositedInReservesPeriod,
   totalUtilizadosInReservesPeriod,
@@ -40,24 +48,35 @@ export function DashboardReservesRow({
 }: DashboardReservesRowProps) {
   if (!reserves || reserves.length === 0) return null;
 
+  const consolidatedProjection = calculateConsolidatedReservesProjection(
+    reserves,
+    transactions,
+    reserveTransactions,
+    { operationalCategories }
+  );
+
   return (
     <Card className="border border-border/70 shadow-2xs hover:shadow-xs transition-all duration-200 overflow-hidden relative group bg-card/95 rounded-xl p-3.5 sm:p-4 space-y-3">
-      <div className="flex items-center justify-between border-b border-border/40 pb-2.5">
-        <div className="flex items-center gap-2">
+      <div className="flex items-center justify-between border-b border-border/40 pb-2.5 gap-2">
+        <div className="flex items-center gap-2 min-w-0">
           <div className="h-7.5 w-7.5 bg-pink-500/10 border border-pink-500/20 rounded-lg flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
             <PiggyBank className="w-4 h-4 text-pink-500" />
           </div>
-          <div>
+          <div className="min-w-0">
             <h3 className="text-xs sm:text-sm font-black text-foreground uppercase tracking-wider flex items-center gap-1.5">
               Suas Reservas
             </h3>
-            <p className="text-[9.5px] text-muted-foreground font-medium">Saldo consolidado e movimentação no período</p>
+            <p className="text-[9.5px] text-muted-foreground font-medium truncate">
+              {consolidatedProjection.pendingCount > 0 && consolidatedProjection.weightedEstimatedDays !== null
+                ? `Saldo consolidado · Prev. conclusão das metas: ${consolidatedProjection.fullCompletionTimelineLabel || consolidatedProjection.weightedTimelineLabel}`
+                : 'Saldo consolidado e movimentação no período'}
+            </p>
           </div>
         </div>
         <Button
           variant="outline"
           size="sm"
-          className="h-7 px-2.5 text-[11px] font-bold gap-1 rounded-lg border-border/60 hover:bg-muted/50 active:scale-95 transition-all shadow-2xs"
+          className="h-7 px-2.5 text-[11px] font-bold gap-1 rounded-lg border-border/60 hover:bg-muted/50 active:scale-95 transition-all shadow-2xs shrink-0"
           onClick={onNavigateReserves}
         >
           <span>Ver Detalhes</span>
@@ -135,6 +154,9 @@ export function DashboardReservesRow({
 
           const hasTarget = Boolean(r.meta_objetivo && r.meta_objetivo > 0);
           const targetProgress = hasTarget ? Math.min(100, ((r.saldo_atual || 0) / (r.meta_objetivo || 1)) * 100) : 0;
+          const proj = hasTarget
+            ? calculateReserveGoalProjection(r, transactions, reserveTransactions, { operationalCategories })
+            : null;
 
           return (
             <div
@@ -174,6 +196,25 @@ export function DashboardReservesRow({
                       <span>{targetProgress.toFixed(0)}% da meta</span>
                       <span>Meta: {hideValues ? '••••' : formatCompactValue(r.meta_objetivo || 0)}</span>
                     </div>
+                    {proj && (
+                      <div className="flex items-center justify-between gap-1 text-[8.5px] font-semibold text-muted-foreground pt-0.5">
+                        {proj.isReached ? (
+                          <span className="text-emerald-600 dark:text-emerald-400 font-bold">✓ Meta concluída</span>
+                        ) : proj.estimatedDays !== null ? (
+                          <>
+                            <span className="inline-flex items-center gap-0.5 text-indigo-600 dark:text-indigo-400 font-bold truncate">
+                              <Clock className="w-2.5 h-2.5 shrink-0" />
+                              <span>Prev: {proj.timelineLabel}</span>
+                            </span>
+                            {proj.estimatedDateStr && (
+                              <span className="font-mono shrink-0">{proj.estimatedDateStr}</span>
+                            )}
+                          </>
+                        ) : (
+                          <span className="opacity-70">Sem meta semanal/ritmo</span>
+                        )}
+                      </div>
+                    )}
                   </div>
                 )}
 

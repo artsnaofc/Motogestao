@@ -573,6 +573,8 @@ export function Dashboard() {
         reserves={reserves}
         sortedReservesByLastTransaction={metrics.sortedReservesByLastTransaction}
         reserveTransactions={reserveTransactions}
+        transactions={transactions}
+        operationalCategories={settings?.operational_expense_categories}
         reserveMovimentacaoPeriod={metrics.reserveMovimentacaoPeriod}
         totalDepositedInReservesPeriod={metrics.totalDepositedInReservesPeriod}
         totalUtilizadosInReservesPeriod={metrics.totalUtilizadosInReservesPeriod}

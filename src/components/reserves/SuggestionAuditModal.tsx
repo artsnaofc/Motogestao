@@ -148,29 +148,51 @@ export function SuggestionAuditModal({
             </div>
           )}
 
-          {!audit.isGoalReached && reserve.target_date && (() => {
+          {!audit.isGoalReached && (reserve.meta_objetivo || 0) > 0 && (() => {
             const proj = calculateReserveGoalProjection(reserve, transactions, reserveTransactions, {
               operationalCategories: settings?.operational_expense_categories,
             });
-            if (!proj.targetDateDisplay || proj.requiredDailyForDeadline === null) return null;
+            if (!proj.hasGoal) return null;
             return (
-              <div className={`p-3 rounded-xl border flex items-center justify-between gap-2 text-xs ${
-                proj.isDeadlineExpired
-                  ? 'bg-rose-500/10 border-rose-500/25 text-rose-700 dark:text-rose-300'
-                  : proj.isOnTrackForDeadline
-                    ? 'bg-emerald-500/10 border-emerald-500/25 text-emerald-700 dark:text-emerald-300'
-                    : 'bg-amber-500/10 border-amber-500/25 text-amber-800 dark:text-amber-300'
-              }`}>
-                <div className="flex items-center gap-2 min-w-0">
-                  <Calendar className="w-4 h-4 shrink-0" />
-                  <span className="font-semibold">
-                    Meta com prazo fixo até <strong>{proj.targetDateDisplay}</strong>
-                    {proj.daysUntilTarget !== null && proj.daysUntilTarget > 0 ? ` (${proj.daysUntilTarget} dias restantes)` : ' (prazo expirado)'}
-                  </span>
-                </div>
-                <span className="font-mono font-black shrink-0">
-                  {formatCurrency(proj.requiredDailyForDeadline)}/dia
-                </span>
+              <div className="space-y-2">
+                {proj.estimatedDays !== null && (
+                  <div className="p-3 rounded-xl bg-indigo-500/10 border border-indigo-500/20 flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <div className="space-y-0.5 min-w-0">
+                      <span className="font-bold text-indigo-700 dark:text-indigo-300 block">
+                        Previsão de Conclusão: {proj.timelineLabel}{proj.estimatedDateStr ? ` (${proj.estimatedDateStr})` : ''}
+                      </span>
+                      <span className="text-[11px] text-muted-foreground">
+                        {proj.paceSourceLabel}: <strong className="font-mono text-foreground">{formatCurrency(proj.weeklyPace)}/sem</strong>
+                        {' '}· Faltam <strong className="font-mono text-foreground">{formatCurrency(proj.remaining)}</strong>
+                      </span>
+                    </div>
+                  </div>
+                )}
+
+                {proj.targetDateDisplay && proj.requiredDailyForDeadline !== null && (
+                  <div className={`p-3 rounded-xl border flex items-center justify-between gap-2 text-xs ${
+                    proj.isDeadlineExpired
+                      ? 'bg-rose-500/10 border-rose-500/25 text-rose-700 dark:text-rose-300'
+                      : proj.isOnTrackForDeadline === true
+                        ? 'bg-emerald-500/10 border-emerald-500/25 text-emerald-700 dark:text-emerald-300'
+                        : proj.isOnTrackForDeadline === false
+                          ? 'bg-amber-500/10 border-amber-500/25 text-amber-800 dark:text-amber-300'
+                          : 'bg-indigo-500/10 border-indigo-500/25 text-indigo-700 dark:text-indigo-300'
+                  }`}>
+                    <div className="flex items-center gap-2 min-w-0">
+                      <Calendar className="w-4 h-4 shrink-0" />
+                      <span className="font-semibold">
+                        Meta com prazo fixo até <strong>{proj.targetDateDisplay}</strong>
+                        {proj.daysUntilTarget !== null && proj.daysUntilTarget > 0 ? ` (${proj.daysUntilTarget} dias restantes)` : ' (prazo expirado)'}
+                      </span>
+                    </div>
+                    <span className="font-mono font-black shrink-0">
+                      {proj.requiredWeeklyForDeadline !== null && (proj.daysUntilTarget ?? 0) >= 7
+                        ? `${formatCurrency(proj.requiredWeeklyForDeadline)}/sem`
+                        : `${formatCurrency(proj.requiredDailyForDeadline)}/dia`}
+                    </span>
+                  </div>
+                )}
               </div>
             );
           })()}
