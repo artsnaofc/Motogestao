@@ -681,8 +681,10 @@ export function Dashboard() {
         expensesData={metrics.expensesData}
         incomeByCategory={metrics.incomeByCategory}
         pastIncomeByCategory={metrics.pastIncomeByCategory}
+        ignoredIncomeByCategory={metrics.ignoredIncomeByCategory}
         expensesByCategory={metrics.expensesByCategory}
         pastExpensesByCategory={metrics.pastExpensesByCategory}
+        ignoredExpensesByCategory={metrics.ignoredExpensesByCategory}
         isPersonalOpCategory={metrics.isPersonalOpCategory}
         expenseBudgets={expenseBudgets}
         expenseWindowTotals={metrics.expenseWindowTotals}

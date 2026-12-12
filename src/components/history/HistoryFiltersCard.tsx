@@ -211,8 +211,8 @@ export function HistoryFiltersCard({
                   }`}
                   title={
                     hideIgnored
-                      ? 'Mostrar lançamentos marcados como ignorados nos gráficos'
-                      : 'Ocultar lançamentos marcados como ignorados nos gráficos (como no Dashboard)'
+                      ? 'Mostrar na listagem abaixo lançamentos marcados como ignorados nos gráficos'
+                      : 'Ocultar da listagem abaixo lançamentos marcados como ignorados (os quadrados informativos continuam somando tudo)'
                   }
                 >
                   {hideIgnored ? (

@@ -266,21 +266,23 @@ export function DashboardPeriodAndIndicators({
                 'Nenhum lançamento ou despesa ignorado nos gráficos no momento.'
               ) : showIgnoredInCharts ? (
                 <>
-                  <strong>Incluindo itens ignorados</strong> nos gráficos e indicadores
+                  <strong>Gráficos incluem ignorados</strong> (separados por série/detalhe)
                   {ignoredSummary.periodCount > 0 && (
-                    <span className="text-muted-foreground font-medium ml-1">
-                      ({ignoredSummary.periodIncomeItems.length > 0 ? `+${formatCurrency(ignoredSummary.periodIncomeTotal)} ganhos` : ''}
+                    <span className="text-muted-foreground font-medium ml-1 font-mono tabular-nums">
+                      · {ignoredSummary.periodIncomeItems.length > 0 ? `+${formatCurrency(ignoredSummary.periodIncomeTotal)} ganhos ign.` : ''}
                       {ignoredSummary.periodIncomeItems.length > 0 && ignoredSummary.periodExpenseItems.length > 0 ? ' · ' : ''}
-                      {ignoredSummary.periodExpenseItems.length > 0 ? `${formatCurrency(ignoredSummary.periodExpenseTotal)} despesas` : ''} neste período)
+                      {ignoredSummary.periodExpenseItems.length > 0 ? `${formatCurrency(ignoredSummary.periodExpenseTotal)} desp. ign.` : ''}
                     </span>
                   )}
                 </>
               ) : ignoredSummary.periodCount > 0 ? (
                 <>
                   <strong>{ignoredSummary.periodCount}</strong> {ignoredSummary.periodCount === 1 ? 'item ignorado' : 'itens ignorados'} neste período{' '}
-                  ({ignoredSummary.periodIncomeItems.length > 0 ? `+${formatCurrency(ignoredSummary.periodIncomeTotal)} ganhos` : ''}
-                  {ignoredSummary.periodIncomeItems.length > 0 && ignoredSummary.periodExpenseItems.length > 0 ? ' · ' : ''}
-                  {ignoredSummary.periodExpenseItems.length > 0 ? `-${formatCurrency(ignoredSummary.periodExpenseTotal)} despesas` : ''})
+                  <span className="font-mono tabular-nums">
+                    ({ignoredSummary.periodIncomeItems.length > 0 ? `+${formatCurrency(ignoredSummary.periodIncomeTotal)} ganhos` : ''}
+                    {ignoredSummary.periodIncomeItems.length > 0 && ignoredSummary.periodExpenseItems.length > 0 ? ' · ' : ''}
+                    {ignoredSummary.periodExpenseItems.length > 0 ? `-${formatCurrency(ignoredSummary.periodExpenseTotal)} desp.` : ''})
+                  </span>
                 </>
               ) : (
                 <>

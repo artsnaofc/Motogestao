@@ -179,7 +179,6 @@ export function History() {
     settings,
     periodFiltered: filters.periodFiltered,
     filteredTransactions: filters.filteredTransactions,
-    hideIgnored: filters.hideIgnored,
     hideValues,
   });
 

@@ -506,6 +506,13 @@ export function useDashboardMetrics({
     return (allTransactionsAdjusted || []).filter((t) => !t.ignore_in_charts);
   }, [allTransactionsAdjusted, showIgnoredInCharts]);
 
+  const allCurrentPeriodTxRaw = useMemo(() => {
+    if (globalPeriod === 'all') return allTransactionsAdjusted || [];
+    return (allTransactionsAdjusted || []).filter(
+      (t) => (t as any)._ts >= currentStartTime && (t as any)._ts <= currentEndTime
+    );
+  }, [allTransactionsAdjusted, globalPeriod, currentStartTime, currentEndTime]);
+
   const currentPeriodTx = useMemo(() => {
     if (globalPeriod === 'all') return chartTransactionsAdjusted;
     return chartTransactionsAdjusted.filter(
@@ -1435,6 +1442,16 @@ export function useDashboardMetrics({
     return groups;
   }, [chartTransactionsAdjusted]);
 
+  const allTxsByDateRaw = useMemo(() => {
+    const groups: Record<string, Transaction[]> = {};
+    (allTransactionsAdjusted || []).forEach((t) => {
+      const dateStr = (t as any)._dateStr || t.date.split('T')[0];
+      if (!groups[dateStr]) groups[dateStr] = [];
+      groups[dateStr].push(t);
+    });
+    return groups;
+  }, [allTransactionsAdjusted]);
+
   const dayList = useMemo(() => {
     let list: Date[] = [];
     try {
@@ -1889,6 +1906,13 @@ export function useDashboardMetrics({
       let cumFaturamento = 0;
       let cumLucroLiquido = 0;
       let cumLucroPatrimonio = 0;
+      let cumFaturamentoNormal = 0;
+      let cumFaturamentoIgnorado = 0;
+      let cumDespesasNormal = 0;
+      let cumDespesasIgnoradas = 0;
+      let cumLucroNormal = 0;
+      let cumLucroIgnorado = 0;
+      let cumIgnoredCount = 0;
       let cumFaturamentoAnt = 0;
       let cumLucroLiquidoAnt = 0;
       let cumLucroPatrimonioAnt = 0;
@@ -1896,13 +1920,27 @@ export function useDashboardMetrics({
       let cumDespesasTotaisAnt = 0;
       let cumDespesasPessoaisAnt = 0;
 
-      const dailyTrendData = filteredDays.map((day) => {
+      const dailyTrendData: any[] = [];
+      const activeDaySet = new Set(filteredDays.map((d) => format(d, 'yyyy-MM-dd')));
+
+      dayList.forEach((day) => {
         const dayStr = format(day, 'yyyy-MM-dd');
         const dayTxs = txsByDate[dayStr] || [];
+        const rawDayTxs = allTxsByDateRaw[dayStr] || [];
+        const normalDayTxs = rawDayTxs.filter((t) => !t.ignore_in_charts);
+        const ignoredDayTxs = rawDayTxs.filter((t) => Boolean(t.ignore_in_charts));
+
         const pastDayStr = format(new Date(day.getTime() - durationOffset), 'yyyy-MM-dd');
         const pastTxs = pastTxsByDate[pastDayStr] || [];
         const { income, expense, net, opExpPuro, perExp, reserveAporte, rendimentosReserva } = calcTotals(dayTxs);
+        const normTotals = calcTotals(normalDayTxs);
+        const ignTotals = calcTotals(ignoredDayTxs);
         const pastTotals = calcTotals(pastTxs);
+
+        const normFat = normTotals.income + (normTotals.rendimentosReserva || 0);
+        const ignFat = ignTotals.income + (ignTotals.rendimentosReserva || 0);
+        const normLuc = normTotals.net + normTotals.reserveAporte + (normTotals.rendimentosReserva || 0);
+        const ignLuc = ignFat - ignTotals.expense;
 
         cumDespesasTotais += expense;
         cumDespesasPessoais += perExp;
@@ -1910,6 +1948,15 @@ export function useDashboardMetrics({
         cumFaturamento += income + (rendimentosReserva || 0);
         cumLucroLiquido += net;
         cumLucroPatrimonio += net + reserveAporte + (rendimentosReserva || 0);
+
+        cumFaturamentoNormal += normFat;
+        cumFaturamentoIgnorado += ignFat;
+        cumDespesasNormal += normTotals.expense;
+        cumDespesasIgnoradas += ignTotals.expense;
+        cumLucroNormal += normLuc;
+        cumLucroIgnorado += ignLuc;
+        cumIgnoredCount += ignoredDayTxs.filter((t) => (t as any).payment_status !== 'pending').length;
+
         cumFaturamentoAnt += pastTotals.income + (pastTotals.rendimentosReserva || 0);
         cumLucroLiquidoAnt += pastTotals.net;
         cumLucroPatrimonioAnt += pastTotals.net + pastTotals.reserveAporte + (pastTotals.rendimentosReserva || 0);
@@ -1917,7 +1964,9 @@ export function useDashboardMetrics({
         cumDespesasTotaisAnt += pastTotals.expense;
         cumDespesasPessoaisAnt += pastTotals.perExp;
 
-        return {
+        if (!activeDaySet.has(dayStr)) return;
+
+        dailyTrendData.push({
           date: format(day, 'dd/MM'),
           DespesasTotais: Number(cumDespesasTotais.toFixed(2)),
           DespesasPessoais: Number(cumDespesasPessoais.toFixed(2)),
@@ -1925,18 +1974,28 @@ export function useDashboardMetrics({
           Faturamento: Number(cumFaturamento.toFixed(2)),
           LucroLiquido: Number(cumLucroLiquido.toFixed(2)),
           LucroPatrimonio: Number(cumLucroPatrimonio.toFixed(2)),
+          FaturamentoNormal: Number(cumFaturamentoNormal.toFixed(2)),
+          FaturamentoIgnorado: Number(cumFaturamentoIgnorado.toFixed(2)),
+          FaturamentoTotal: Number((cumFaturamentoNormal + cumFaturamentoIgnorado).toFixed(2)),
+          DespesasTotaisNormal: Number(cumDespesasNormal.toFixed(2)),
+          DespesasTotaisIgnoradas: Number(cumDespesasIgnoradas.toFixed(2)),
+          DespesasTotaisTotal: Number((cumDespesasNormal + cumDespesasIgnoradas).toFixed(2)),
+          LucroPatrimonioNormal: Number(cumLucroNormal.toFixed(2)),
+          LucroPatrimonioIgnorado: Number(cumLucroIgnorado.toFixed(2)),
+          LucroPatrimonioTotal: Number((cumLucroNormal + cumLucroIgnorado).toFixed(2)),
+          ignoredCountCum: cumIgnoredCount,
           FaturamentoAnt: Number(cumFaturamentoAnt.toFixed(2)),
           LucroLiquidoAnt: Number(cumLucroLiquidoAnt.toFixed(2)),
           LucroPatrimonioAnt: Number(cumLucroPatrimonioAnt.toFixed(2)),
           DespesasOperacionaisAnt: Number(cumDespesasOperacionaisAnt.toFixed(2)),
           DespesasTotaisAnt: Number(cumDespesasTotaisAnt.toFixed(2)),
           DespesasPessoaisAnt: Number(cumDespesasPessoaisAnt.toFixed(2)),
-        };
+        });
       });
 
       return { dailyData, dailyTrendData, scaleLabel: 'Diária' };
     } else {
-      const weeksMap: Record<string, { start: Date; end: Date; txs: Transaction[]; pastTxs: Transaction[] }> = {};
+      const weeksMap: Record<string, { start: Date; end: Date; txs: Transaction[]; rawTxs: Transaction[]; pastTxs: Transaction[] }> = {};
       dayList.forEach((day) => {
         const startOfW = startOfWeek(day, { weekStartsOn: 1 });
         const startStr = format(startOfW, 'yyyy-MM-dd');
@@ -1944,21 +2003,23 @@ export function useDashboardMetrics({
           const endOfW = endOfWeek(day, { weekStartsOn: 1 });
           const fullDays = eachDayOfInterval({ start: startOfW, end: endOfW });
           const weekTxs: Transaction[] = [];
+          const weekRawTxs: Transaction[] = [];
           const pastWeekTxs: Transaction[] = [];
           fullDays.forEach((d) => {
             const dStr = format(d, 'yyyy-MM-dd');
             if (allTxsByDate[dStr]) weekTxs.push(...allTxsByDate[dStr]);
+            if (allTxsByDateRaw[dStr]) weekRawTxs.push(...allTxsByDateRaw[dStr]);
             const pastDStr = format(new Date(d.getTime() - durationOffset), 'yyyy-MM-dd');
             if (allTxsByDate[pastDStr]) pastWeekTxs.push(...allTxsByDate[pastDStr]);
           });
-          weeksMap[startStr] = { start: startOfW, end: endOfW, txs: weekTxs, pastTxs: pastWeekTxs };
+          weeksMap[startStr] = { start: startOfW, end: endOfW, txs: weekTxs, rawTxs: weekRawTxs, pastTxs: pastWeekTxs };
         }
       });
 
-      const sortedWeeks = Object.keys(weeksMap)
+      const sortedWeeksAll = Object.keys(weeksMap)
         .sort()
-        .map((key) => weeksMap[key])
-        .filter((w) => w.txs.length > 0);
+        .map((key) => weeksMap[key]);
+      const sortedWeeks = sortedWeeksAll.filter((w) => w.txs.length > 0);
 
       const dailyData = sortedWeeks.map((w) => {
         const { income, expense, rendimentosReserva } = calcTotals(w.txs);
@@ -1975,6 +2036,13 @@ export function useDashboardMetrics({
       let cumFaturamento = 0;
       let cumLucroLiquido = 0;
       let cumLucroPatrimonio = 0;
+      let cumFaturamentoNormal = 0;
+      let cumFaturamentoIgnorado = 0;
+      let cumDespesasNormal = 0;
+      let cumDespesasIgnoradas = 0;
+      let cumLucroNormal = 0;
+      let cumLucroIgnorado = 0;
+      let cumIgnoredCount = 0;
       let cumFaturamentoAnt = 0;
       let cumLucroLiquidoAnt = 0;
       let cumLucroPatrimonioAnt = 0;
@@ -1982,9 +2050,20 @@ export function useDashboardMetrics({
       let cumDespesasTotaisAnt = 0;
       let cumDespesasPessoaisAnt = 0;
 
-      const dailyTrendData = sortedWeeks.map((w) => {
+      const dailyTrendData: any[] = [];
+
+      sortedWeeksAll.forEach((w) => {
         const { income, expense, net, opExpPuro, perExp, reserveAporte, rendimentosReserva } = calcTotals(w.txs);
+        const normalWeekTxs = w.rawTxs.filter((t) => !t.ignore_in_charts);
+        const ignoredWeekTxs = w.rawTxs.filter((t) => Boolean(t.ignore_in_charts));
+        const normTotals = calcTotals(normalWeekTxs);
+        const ignTotals = calcTotals(ignoredWeekTxs);
         const pastTotals = calcTotals(w.pastTxs);
+
+        const normFat = normTotals.income + (normTotals.rendimentosReserva || 0);
+        const ignFat = ignTotals.income + (ignTotals.rendimentosReserva || 0);
+        const normLuc = normTotals.net + normTotals.reserveAporte + (normTotals.rendimentosReserva || 0);
+        const ignLuc = ignFat - ignTotals.expense;
 
         cumDespesasTotais += expense;
         cumDespesasPessoais += perExp;
@@ -1992,6 +2071,15 @@ export function useDashboardMetrics({
         cumFaturamento += income + (rendimentosReserva || 0);
         cumLucroLiquido += net;
         cumLucroPatrimonio += net + reserveAporte + (rendimentosReserva || 0);
+
+        cumFaturamentoNormal += normFat;
+        cumFaturamentoIgnorado += ignFat;
+        cumDespesasNormal += normTotals.expense;
+        cumDespesasIgnoradas += ignTotals.expense;
+        cumLucroNormal += normLuc;
+        cumLucroIgnorado += ignLuc;
+        cumIgnoredCount += ignoredWeekTxs.filter((t) => (t as any).payment_status !== 'pending').length;
+
         cumFaturamentoAnt += pastTotals.income + (pastTotals.rendimentosReserva || 0);
         cumLucroLiquidoAnt += pastTotals.net;
         cumLucroPatrimonioAnt += pastTotals.net + pastTotals.reserveAporte + (pastTotals.rendimentosReserva || 0);
@@ -1999,7 +2087,9 @@ export function useDashboardMetrics({
         cumDespesasTotaisAnt += pastTotals.expense;
         cumDespesasPessoaisAnt += pastTotals.perExp;
 
-        return {
+        if (w.txs.length === 0) return;
+
+        dailyTrendData.push({
           date: `${format(w.start, 'dd/MM')} - ${format(w.end, 'dd/MM')}`,
           DespesasTotais: Number(cumDespesasTotais.toFixed(2)),
           DespesasPessoais: Number(cumDespesasPessoais.toFixed(2)),
@@ -2007,84 +2097,112 @@ export function useDashboardMetrics({
           Faturamento: Number(cumFaturamento.toFixed(2)),
           LucroLiquido: Number(cumLucroLiquido.toFixed(2)),
           LucroPatrimonio: Number(cumLucroPatrimonio.toFixed(2)),
+          FaturamentoNormal: Number(cumFaturamentoNormal.toFixed(2)),
+          FaturamentoIgnorado: Number(cumFaturamentoIgnorado.toFixed(2)),
+          FaturamentoTotal: Number((cumFaturamentoNormal + cumFaturamentoIgnorado).toFixed(2)),
+          DespesasTotaisNormal: Number(cumDespesasNormal.toFixed(2)),
+          DespesasTotaisIgnoradas: Number(cumDespesasIgnoradas.toFixed(2)),
+          DespesasTotaisTotal: Number((cumDespesasNormal + cumDespesasIgnoradas).toFixed(2)),
+          LucroPatrimonioNormal: Number(cumLucroNormal.toFixed(2)),
+          LucroPatrimonioIgnorado: Number(cumLucroIgnorado.toFixed(2)),
+          LucroPatrimonioTotal: Number((cumLucroNormal + cumLucroIgnorado).toFixed(2)),
+          ignoredCountCum: cumIgnoredCount,
           FaturamentoAnt: Number(cumFaturamentoAnt.toFixed(2)),
           LucroLiquidoAnt: Number(cumLucroLiquidoAnt.toFixed(2)),
           LucroPatrimonioAnt: Number(cumLucroPatrimonioAnt.toFixed(2)),
           DespesasOperacionaisAnt: Number(cumDespesasOperacionaisAnt.toFixed(2)),
           DespesasTotaisAnt: Number(cumDespesasTotaisAnt.toFixed(2)),
           DespesasPessoaisAnt: Number(cumDespesasPessoaisAnt.toFixed(2)),
-        };
+        });
       });
 
       return { dailyData, dailyTrendData, scaleLabel: 'Semanal' };
     }
-  }, [dayList, txsByDate, isWeeklyScale, currentStart, pastStart, pastTxsByDate, allTxsByDate, calcTotals]);
+  }, [dayList, txsByDate, allTxsByDateRaw, isWeeklyScale, currentStart, pastStart, pastTxsByDate, allTxsByDate, calcTotals]);
 
   const weeklyGainsExpensesData = useMemo(() => {
     if (!dayList || dayList.length === 0) return [];
     const todayStr = format(new Date(), 'yyyy-MM-dd');
     const currentMonthStr = format(new Date(), 'yyyy-MM');
 
+    const buildBucketEntry = (label: string, txs: Transaction[], rawTxs: Transaction[]) => {
+      const { income, expense, rendimentosReserva } = calcTotals(txs);
+      const normalTxs = rawTxs.filter((t) => !t.ignore_in_charts);
+      const ignoredTxs = rawTxs.filter((t) => Boolean(t.ignore_in_charts));
+      const norm = calcTotals(normalTxs);
+      const ign = calcTotals(ignoredTxs);
+      const incomeNormal = Number((norm.income + (norm.rendimentosReserva || 0)).toFixed(2));
+      const incomeIgnored = Number((ign.income + (ign.rendimentosReserva || 0)).toFixed(2));
+      const expenseNormal = Number(norm.expense.toFixed(2));
+      const expenseIgnored = Number(ign.expense.toFixed(2));
+      return {
+        date: label,
+        income: Number((income + (rendimentosReserva || 0)).toFixed(2)),
+        expense: Number(expense.toFixed(2)),
+        incomeNormal,
+        incomeIgnored,
+        incomeTotal: Number((incomeNormal + incomeIgnored).toFixed(2)),
+        expenseNormal,
+        expenseIgnored,
+        expenseTotal: Number((expenseNormal + expenseIgnored).toFixed(2)),
+        ignoredCount: ignoredTxs.filter((t) => (t as any).payment_status !== 'pending').length,
+      };
+    };
+
     if (activeGainsExpensesScale === 'daily') {
       const targetDays =
         dayList.length > 31
-          ? dayList.filter((day) => (allTxsByDate[format(day, 'yyyy-MM-dd')] || []).length > 0)
+          ? dayList.filter((day) => (allTxsByDateRaw[format(day, 'yyyy-MM-dd')] || []).length > 0)
           : dayList;
       return targetDays
         .filter((day) => {
           const dayStr = format(day, 'yyyy-MM-dd');
-          const { income, expense } = calcTotals(allTxsByDate[dayStr] || []);
+          const { income, expense } = calcTotals(allTxsByDateRaw[dayStr] || []);
           return !(dayStr > todayStr && income === 0 && expense === 0);
         })
         .map((day) => {
-          const { income, expense, rendimentosReserva } = calcTotals(allTxsByDate[format(day, 'yyyy-MM-dd')] || []);
-          return {
-            date: format(day, 'dd/MM'),
-            income: Number((income + (rendimentosReserva || 0)).toFixed(2)),
-            expense: Number(expense.toFixed(2)),
-          };
+          const dayStr = format(day, 'yyyy-MM-dd');
+          return buildBucketEntry(format(day, 'dd/MM'), allTxsByDate[dayStr] || [], allTxsByDateRaw[dayStr] || []);
         });
     }
 
     if (activeGainsExpensesScale === 'monthly') {
-      const monthsMap: Record<string, { start: Date; txs: Transaction[] }> = {};
+      const monthsMap: Record<string, { start: Date; txs: Transaction[]; rawTxs: Transaction[] }> = {};
       dayList.forEach((day) => {
         const startM = startOfMonth(day);
         const mKey = format(startM, 'yyyy-MM');
-        if (!monthsMap[mKey]) monthsMap[mKey] = { start: startM, txs: [] };
+        if (!monthsMap[mKey]) monthsMap[mKey] = { start: startM, txs: [], rawTxs: [] };
         const dStr = format(day, 'yyyy-MM-dd');
         if (allTxsByDate[dStr]) monthsMap[mKey].txs.push(...allTxsByDate[dStr]);
+        if (allTxsByDateRaw[dStr]) monthsMap[mKey].rawTxs.push(...allTxsByDateRaw[dStr]);
       });
 
       return Object.keys(monthsMap)
         .sort()
         .filter((mKey) => {
-          const { income, expense } = calcTotals(monthsMap[mKey].txs);
+          const { income, expense } = calcTotals(monthsMap[mKey].rawTxs);
           return !(mKey > currentMonthStr && income === 0 && expense === 0);
         })
         .map((mKey) => {
           const item = monthsMap[mKey];
-          const { income, expense, rendimentosReserva } = calcTotals(item.txs);
-          return {
-            date: format(item.start, 'MMM/yy', { locale: ptBR }),
-            income: Number((income + (rendimentosReserva || 0)).toFixed(2)),
-            expense: Number(expense.toFixed(2)),
-          };
+          return buildBucketEntry(format(item.start, 'MMM/yy', { locale: ptBR }), item.txs, item.rawTxs);
         });
     }
 
-    const weeksMap: Record<string, { start: Date; end: Date; txs: Transaction[] }> = {};
+    const weeksMap: Record<string, { start: Date; end: Date; txs: Transaction[]; rawTxs: Transaction[] }> = {};
     dayList.forEach((day) => {
       const startOfW = startOfWeek(day, { weekStartsOn: 1 });
       const startStr = format(startOfW, 'yyyy-MM-dd');
       if (!weeksMap[startStr]) {
         const endOfW = endOfWeek(day, { weekStartsOn: 1 });
         const weekTxs: Transaction[] = [];
+        const weekRawTxs: Transaction[] = [];
         eachDayOfInterval({ start: startOfW, end: endOfW }).forEach((d) => {
           const dStr = format(d, 'yyyy-MM-dd');
           if (allTxsByDate[dStr]) weekTxs.push(...allTxsByDate[dStr]);
+          if (allTxsByDateRaw[dStr]) weekRawTxs.push(...allTxsByDateRaw[dStr]);
         });
-        weeksMap[startStr] = { start: startOfW, end: endOfW, txs: weekTxs };
+        weeksMap[startStr] = { start: startOfW, end: endOfW, txs: weekTxs, rawTxs: weekRawTxs };
       }
     });
 
@@ -2092,20 +2210,19 @@ export function useDashboardMetrics({
       .sort()
       .map((key) => weeksMap[key])
       .filter((w) => {
-        if (w.txs.length === 0) return false;
+        if (w.rawTxs.length === 0) return false;
         const startStr = format(w.start, 'yyyy-MM-dd');
-        const { income, expense } = calcTotals(w.txs);
+        const { income, expense } = calcTotals(w.rawTxs);
         return !(startStr > todayStr && income === 0 && expense === 0);
       })
-      .map((w) => {
-        const { income, expense, rendimentosReserva } = calcTotals(w.txs);
-        return {
-          date: `Sem. ${format(w.start, 'dd/MM')}-${format(w.end, 'dd/MM')}`,
-          income: Number((income + (rendimentosReserva || 0)).toFixed(2)),
-          expense: Number(expense.toFixed(2)),
-        };
-      });
-  }, [dayList, allTxsByDate, activeGainsExpensesScale, calcTotals]);
+      .map((w) =>
+        buildBucketEntry(
+          `Sem. ${format(w.start, 'dd/MM')}-${format(w.end, 'dd/MM')}`,
+          w.txs,
+          w.rawTxs
+        )
+      );
+  }, [dayList, allTxsByDate, allTxsByDateRaw, activeGainsExpensesScale, calcTotals]);
 
   const marginsTrendData = useMemo(() => {
     if (!dayList || dayList.length === 0) return [];
@@ -2194,7 +2311,7 @@ export function useDashboardMetrics({
     const nowDate = new Date();
     const currentMonthStr = format(nowDate, 'yyyy-MM');
     const recordedMonthStrings = new Set<string>();
-    (chartTransactionsAdjusted || []).forEach((t) => {
+    (allTransactionsAdjusted || []).forEach((t) => {
       const mStr = (t as any)._monthStr;
       if (mStr && mStr.length === 7) recordedMonthStrings.add(mStr);
     });
@@ -2223,26 +2340,56 @@ export function useDashboardMetrics({
     return monthsList
       .map((month) => {
         const monthStr = format(month, 'yyyy-MM');
-        const monthTxs = (chartTransactionsAdjusted || []).filter((t) => (t as any)._monthStr === monthStr);
-        const { income, expense, net, reserveAporte, rendimentosReserva } = calcTotals(monthTxs);
+        const allMonthTxs = (allTransactionsAdjusted || []).filter((t) => (t as any)._monthStr === monthStr);
+        const normalMonthTxs = allMonthTxs.filter((t) => !t.ignore_in_charts);
+        const ignoredMonthTxs = allMonthTxs.filter((t) => Boolean(t.ignore_in_charts));
+
+        const norm = calcTotals(normalMonthTxs);
+        const ign = calcTotals(ignoredMonthTxs);
+        const tot = calcTotals(allMonthTxs);
+
+        const faturamentoNormal = Number((norm.income + (norm.rendimentosReserva || 0)).toFixed(2));
+        const despesasNormal = Number(norm.expense.toFixed(2));
+        const lucroNormal = Number((norm.net + norm.reserveAporte + (norm.rendimentosReserva || 0)).toFixed(2));
+
+        const faturamentoIgnorado = Number((ign.income + (ign.rendimentosReserva || 0)).toFixed(2));
+        const despesasIgnoradas = Number(ign.expense.toFixed(2));
+        const lucroIgnorado = Number((faturamentoIgnorado - despesasIgnoradas).toFixed(2));
+
+        const faturamentoTotal = Number((tot.income + (tot.rendimentosReserva || 0)).toFixed(2));
+        const despesasTotal = Number(tot.expense.toFixed(2));
+        const lucroTotal = Number((tot.net + tot.reserveAporte + (tot.rendimentosReserva || 0)).toFixed(2));
+
+        const activeTotals = showIgnoredInCharts ? tot : norm;
         const rawMonthName = format(month, 'MMM', { locale: ptBR });
         const monthLabel = rawMonthName.charAt(0).toUpperCase() + rawMonthName.slice(1).replace('.', '');
         const fullLabel = format(month, 'MMMM yyyy', { locale: ptBR });
+        const ignoredCount = ignoredMonthTxs.filter((t) => (t as any).payment_status !== 'pending').length;
 
         return {
           monthKey: monthStr,
           month: monthLabel,
           fullMonth: fullLabel.charAt(0).toUpperCase() + fullLabel.slice(1),
-          faturamento: Number((income + (rendimentosReserva || 0)).toFixed(2)),
-          despesas: Number(expense.toFixed(2)),
-          lucro: Number(net.toFixed(2)),
-          lucroPatrimonio: Number((net + reserveAporte + (rendimentosReserva || 0)).toFixed(2)),
-          txCount: monthTxs.length,
-          hasTxs: monthTxs.length > 0,
+          faturamento: showIgnoredInCharts ? faturamentoTotal : faturamentoNormal,
+          despesas: showIgnoredInCharts ? despesasTotal : despesasNormal,
+          lucro: Number(activeTotals.net.toFixed(2)),
+          lucroPatrimonio: showIgnoredInCharts ? lucroTotal : lucroNormal,
+          faturamentoNormal,
+          despesasNormal,
+          lucroNormal,
+          faturamentoIgnorado,
+          despesasIgnoradas,
+          lucroIgnorado,
+          faturamentoTotal,
+          despesasTotal,
+          lucroTotal,
+          ignoredCount,
+          txCount: (showIgnoredInCharts ? allMonthTxs : normalMonthTxs).length,
+          hasTxs: allMonthTxs.length > 0,
         };
       })
       .filter((m) => (monthlyTrendPeriod === '6m' ? true : m.hasTxs || m.monthKey >= '2026-03'));
-  }, [chartTransactionsAdjusted, calcTotals, monthlyTrendPeriod]);
+  }, [allTransactionsAdjusted, calcTotals, monthlyTrendPeriod, showIgnoredInCharts]);
 
   const weekdayData = useMemo(() => {
     const weekdayNames = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
@@ -2328,12 +2475,57 @@ export function useDashboardMetrics({
       }, {} as Record<string, number>);
   }, [currentPeriodTx]);
 
+  const ignoredIncomeByCategory = useMemo(() => {
+    return allCurrentPeriodTxRaw
+      .filter((t) => Boolean(t.ignore_in_charts) && t.type === 'income' && (t as any).payment_status !== 'pending' && !(t as any).isDividendTx && !(t as any).isInvestmentTx)
+      .reduce((acc, t) => {
+        acc[t.category] = (acc[t.category] || 0) + Number(t.amount);
+        return acc;
+      }, {} as Record<string, number>);
+  }, [allCurrentPeriodTxRaw]);
+
+  const ignoredExpensesByCategory = useMemo(() => {
+    return allCurrentPeriodTxRaw
+      .filter((t) => {
+        if (!t.ignore_in_charts || t.type !== 'expense' || (t as any).payment_status === 'pending') return false;
+        if (t.category === 'Aporte Reserva' || (t as any).isReserveAporte || (t as any).isInvestmentTx) return false;
+        if (
+          (t as any).isReserveTx &&
+          (t as any).reserveTxType === 'utilizacao' &&
+          isInvestmentPurchaseReserveUse({
+            type: 'utilizacao',
+            category: (t as any).originalCategory || t.category,
+            description: t.description,
+            linked_investment_id: (t as any).linkedInvestmentId,
+          })
+        ) {
+          return false;
+        }
+        return true;
+      })
+      .reduce((acc, t) => {
+        acc[t.category] = (acc[t.category] || 0) + Number(t.amount);
+        return acc;
+      }, {} as Record<string, number>);
+  }, [allCurrentPeriodTxRaw]);
+
   const expensesData = useMemo(() => {
     const colorsMap = ['#ef4444', '#f97316', '#eab308', '#3b82f6', '#8b5cf6', '#14b8a6', '#64748b'];
     return Object.entries(expensesDataRaw)
-      .map(([name, value], idx) => ({ name, value: value as number, color: colorsMap[idx % colorsMap.length] }))
+      .map(([name, value], idx) => {
+        const ign = ignoredExpensesByCategory[name] || 0;
+        const numVal = value as number;
+        return {
+          name,
+          value: numVal,
+          ignoredValue: ign,
+          normalValue: showIgnoredInCharts ? Math.max(0, numVal - ign) : numVal,
+          totalValue: showIgnoredInCharts ? numVal : numVal + ign,
+          color: colorsMap[idx % colorsMap.length],
+        };
+      })
       .sort((a, b) => b.value - a.value);
-  }, [expensesDataRaw]);
+  }, [expensesDataRaw, ignoredExpensesByCategory, showIgnoredInCharts]);
 
   const incomeByCategory = useMemo(() => {
     const raw = currentPeriodTx
@@ -2363,13 +2555,20 @@ export function useDashboardMetrics({
     const incomeColorsMap = ['#10b981', '#3b82f6', '#8b5cf6', '#f59e0b', '#06b6d4', '#84cc16'];
     return Object.entries(incomeByCategory)
       .filter(([name]) => name !== 'Venda de Investimentos')
-      .map(([name, value], idx) => ({
-        name,
-        value: value as number,
-        color: name === 'Proventos (Investimentos)' ? '#8b5cf6' : incomeColorsMap[idx % incomeColorsMap.length],
-      }))
+      .map(([name, value], idx) => {
+        const ign = ignoredIncomeByCategory[name] || 0;
+        const numVal = value as number;
+        return {
+          name,
+          value: numVal,
+          ignoredValue: ign,
+          normalValue: showIgnoredInCharts ? Math.max(0, numVal - ign) : numVal,
+          totalValue: showIgnoredInCharts ? numVal : numVal + ign,
+          color: name === 'Proventos (Investimentos)' ? '#8b5cf6' : incomeColorsMap[idx % incomeColorsMap.length],
+        };
+      })
       .sort((a, b) => b.value - a.value);
-  }, [incomeByCategory]);
+  }, [incomeByCategory, ignoredIncomeByCategory, showIgnoredInCharts]);
 
   const expensesByCategory = useMemo(() => {
     const raw = currentPeriodTx
@@ -2488,9 +2687,11 @@ export function useDashboardMetrics({
     expensesData,
     incomeByCategory,
     pastIncomeByCategory,
+    ignoredIncomeByCategory,
     incomeData,
     expensesByCategory,
     pastExpensesByCategory,
+    ignoredExpensesByCategory,
     estimatedFuelCost,
     actualFuelCost,
     isPersonalOpCategory,

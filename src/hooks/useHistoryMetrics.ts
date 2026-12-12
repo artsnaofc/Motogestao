@@ -15,7 +15,7 @@ import {
 } from '../lib/investmentCalculations';
 import { getEffectiveItemTime } from '../lib/timeUtils';
 import { getTodayLocalDateStr } from '../lib/utils';
-import { isIgnoredHistoryTx, isTransferToCashTx } from './useHistoryFilters';
+import { isTransferToCashTx } from './useHistoryFilters';
 import type {
   Dividend,
   InvestmentTransaction,
@@ -35,7 +35,6 @@ interface UseHistoryMetricsParams {
   settings: UserSettings | null;
   periodFiltered: Transaction[];
   filteredTransactions: Transaction[];
-  hideIgnored: boolean;
   hideValues: boolean;
 }
 
@@ -49,7 +48,6 @@ export function useHistoryMetrics({
   settings,
   periodFiltered,
   filteredTransactions,
-  hideIgnored,
   hideValues,
 }: UseHistoryMetricsParams) {
   const formatCurrency = (val: number) => {
@@ -223,7 +221,6 @@ export function useHistoryMetrics({
 
     periodFiltered.forEach(t => {
       if (t.payment_status === 'pending') return;
-      if (hideIgnored && isIgnoredHistoryTx(t)) return;
       const amount = Number(t.amount);
       const isInvestment = (t as any).isInvestmentTx;
       const isDividend = (t as any).isDividendTx;
@@ -309,7 +306,7 @@ export function useHistoryMetrics({
       totalVendaInvestimento,
       totalDividendosRecebidos,
     };
-  }, [transactions, reserveTransactions, periodFiltered, settings, reserves, investmentTransactions, dividends, hideIgnored]);
+  }, [transactions, reserveTransactions, periodFiltered, settings, reserves, investmentTransactions, dividends]);
 
   const totalInvestmentEquity = useMemo(() => {
     const posMap: Record<string, number> = {};
@@ -665,7 +662,6 @@ export function useHistoryMetrics({
   const { avgDailyEarnings, raceCount } = useMemo(() => {
     const incomeTxs = periodFiltered.filter(t => {
       if (t.type !== 'income' || t.payment_status === 'pending') return false;
-      if (hideIgnored && isIgnoredHistoryTx(t)) return false;
       const isReserveTx = (t as any).isReserveTx === true;
       const isInvestmentTx = (t as any).isInvestmentTx === true;
       const isResgateReserva = t.category === 'Resgate Reserva';
@@ -679,7 +675,7 @@ export function useHistoryMetrics({
       avgDailyEarnings: activeDays > 0 ? (summaries.ganhosBrutos || 0) / activeDays : 0,
       raceCount: incomeTxs.length,
     };
-  }, [periodFiltered, summaries.ganhosBrutos, hideIgnored]);
+  }, [periodFiltered, summaries.ganhosBrutos]);
 
   const { pctBanca, pctReserva, pctInvestimento } = useMemo(() => {
     const bPrice = Math.max(0, summaries.bancaLivre);
