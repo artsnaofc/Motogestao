@@ -4,6 +4,7 @@ import {
   CalendarClock,
   CheckSquare,
   Download,
+  EyeOff,
   Layers,
   SlidersHorizontal,
 } from 'lucide-react';
@@ -72,6 +73,7 @@ export function History() {
   const [budgetFocusCategory, setBudgetFocusCategory] = useState<string | null>(null);
   const [showBudgetsPanel, setShowBudgetsPanel] = useState(false);
   const [showReportModal, setShowReportModal] = useState(false);
+  const [showIgnoredModal, setShowIgnoredModal] = useState(false);
 
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [visibleGroupsCount, setVisibleGroupsCount] = useState(10);
@@ -306,6 +308,34 @@ export function History() {
 
         <div className="flex flex-wrap items-center gap-2 shrink-0">
           <Button
+            variant="outline"
+            size="sm"
+            onClick={() => setShowIgnoredModal(true)}
+            className={`h-9 px-3 text-xs font-bold rounded-xl flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+              filters.hideIgnored
+                ? 'border-amber-500/50 bg-amber-500/15 text-amber-700 dark:text-amber-300 shadow-xs'
+                : filters.ignoredSummary.allCount > 0
+                  ? 'border-amber-500/35 bg-amber-500/5 text-amber-600 dark:text-amber-400 hover:bg-amber-500/15'
+                  : 'border-border bg-card text-muted-foreground hover:text-foreground hover:bg-muted/40'
+            }`}
+            title="Ver e gerenciar lançamentos marcados como ignorados nos gráficos"
+          >
+            <EyeOff className="w-3.5 h-3.5 shrink-0" />
+            <span>Ignorados</span>
+            <span
+              className={`px-1.5 py-0.2 rounded-md text-[10px] font-black font-mono tabular-nums ${
+                filters.hideIgnored
+                  ? 'bg-amber-500 text-zinc-950'
+                  : filters.ignoredSummary.allCount > 0
+                    ? 'bg-amber-500/20 text-amber-700 dark:text-amber-300'
+                    : 'bg-muted text-muted-foreground'
+              }`}
+            >
+              {filters.ignoredSummary.allCount}
+            </span>
+          </Button>
+
+          <Button
             variant={showBudgetsPanel ? 'default' : 'outline'}
             size="sm"
             onClick={() => {
@@ -432,6 +462,7 @@ export function History() {
 
       <HistoryStatsRow
         summaries={metrics.summaries}
+        ignoredAllCount={filters.ignoredSummary.allCount}
         pctBanca={metrics.pctBanca}
         pctReserva={metrics.pctReserva}
         pctInvestimento={metrics.pctInvestimento}
@@ -502,6 +533,7 @@ export function History() {
         setMaxAmount={filters.setMaxAmount}
         filteredTotals={filters.filteredTotals}
         formatCompactValue={metrics.formatCompactValue}
+        onOpenIgnoredModal={() => setShowIgnoredModal(true)}
       />
 
       <HistoryBillsAgenda
@@ -674,6 +706,12 @@ export function History() {
         selectAllFiltered={mutations.selectAllFiltered}
         handleBatchDelete={mutations.handleBatchDelete}
         formatCurrency={metrics.formatCurrency}
+        showIgnoredModal={showIgnoredModal}
+        setShowIgnoredModal={setShowIgnoredModal}
+        ignoredSummary={filters.ignoredSummary}
+        hideIgnored={filters.hideIgnored}
+        setHideIgnored={filters.setHideIgnored}
+        onToggleIgnoreInCharts={mutations.handleToggleIgnoreInCharts}
       />
 
       <ExecutiveReportModal

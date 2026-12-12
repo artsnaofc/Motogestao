@@ -400,17 +400,37 @@ export function Dashboard() {
   );
 
   const handleLegendClick = useCallback((o: any) => {
-    const { dataKey } = o;
-    if (dataKey) {
-      setVisibleLines((prev) => {
-        const isCurrentlyActive = prev[dataKey] !== false;
-        return {
-          ...prev,
-          [dataKey]: !isCurrentlyActive,
-          [`${dataKey}Ant`]: !isCurrentlyActive,
-        };
-      });
-    }
+    const rawKey = typeof o === 'string' ? o : o?.dataKey || o?.payload?.dataKey || o?.id;
+    if (!rawKey) return;
+
+    const baseKeyMap: Record<string, string> = {
+      FaturamentoNormal: 'Faturamento',
+      FaturamentoTotal: 'Faturamento',
+      DespesasTotaisNormal: 'DespesasTotais',
+      DespesasTotaisTotal: 'DespesasTotais',
+      DespesasOperacionaisNormal: 'DespesasOperacionais',
+      DespesasOperacionaisTotal: 'DespesasOperacionais',
+      DespesasPessoaisNormal: 'DespesasPessoais',
+      DespesasPessoaisTotal: 'DespesasPessoais',
+      LucroPatrimonioNormal: 'LucroPatrimonio',
+      LucroPatrimonioTotal: 'LucroPatrimonio',
+      LucroLiquidoNormal: 'LucroLiquido',
+      LucroLiquidoTotal: 'LucroLiquido',
+    };
+
+    const dataKey = baseKeyMap[rawKey] || rawKey;
+
+    setVisibleLines((prev) => {
+      const isCurrentlyActive = prev[dataKey] !== false;
+      const next = {
+        ...prev,
+        [dataKey]: !isCurrentlyActive,
+      };
+      if (!dataKey.endsWith('Ant') && !dataKey.endsWith('Ignorado') && !dataKey.endsWith('Ignoradas')) {
+        next[`${dataKey}Ant`] = !isCurrentlyActive;
+      }
+      return next;
+    });
   }, []);
 
   const formatCurrency = useCallback(
@@ -522,6 +542,7 @@ export function Dashboard() {
         ignoredSummary={metrics.ignoredSummary}
         showIgnoredInCharts={showIgnoredInCharts}
         onToggleShowIgnored={() => setShowIgnoredInCharts((prev) => !prev)}
+        onOpenIgnoredModal={() => setShowIgnoredModal(true)}
         formatCurrency={formatCurrency}
       />
 
@@ -650,6 +671,7 @@ export function Dashboard() {
         ignoredSummary={metrics.ignoredSummary}
         showIgnoredInCharts={showIgnoredInCharts}
         onToggleShowIgnored={() => setShowIgnoredInCharts((prev) => !prev)}
+        onOpenIgnoredModal={() => setShowIgnoredModal(true)}
         periodLabel={periodLabel}
         onCyclePeriod={cyclePeriod}
         hideValues={hideValues}
@@ -695,6 +717,7 @@ export function Dashboard() {
         ignoredSummary={metrics.ignoredSummary}
         showIgnoredInCharts={showIgnoredInCharts}
         onToggleShowIgnored={() => setShowIgnoredInCharts((prev) => !prev)}
+        onOpenIgnoredModal={() => setShowIgnoredModal(true)}
         settings={settings}
         hideValues={hideValues}
         formatCurrency={formatCurrency}

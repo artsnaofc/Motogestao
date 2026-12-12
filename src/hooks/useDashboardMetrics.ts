@@ -1889,7 +1889,10 @@ export function useDashboardMetrics({
     const durationOffset = currentStart.getTime() - pastStart.getTime();
 
     if (!isWeeklyScale) {
-      const filteredDays = dayList.filter((day) => (txsByDate[format(day, 'yyyy-MM-dd')] || []).length > 0);
+      const filteredDays = dayList.filter((day) => {
+        const dStr = format(day, 'yyyy-MM-dd');
+        return (txsByDate[dStr] || []).length > 0 || (allTxsByDateRaw[dStr] || []).length > 0;
+      });
       const dailyData = filteredDays.map((day) => {
         const dayStr = format(day, 'yyyy-MM-dd');
         const { income, expense, rendimentosReserva } = calcTotals(txsByDate[dayStr] || []);
@@ -1910,15 +1913,36 @@ export function useDashboardMetrics({
       let cumFaturamentoIgnorado = 0;
       let cumDespesasNormal = 0;
       let cumDespesasIgnoradas = 0;
+      let cumDespesasOpNormal = 0;
+      let cumDespesasOpIgnoradas = 0;
+      let cumDespesasPerNormal = 0;
+      let cumDespesasPerIgnoradas = 0;
       let cumLucroNormal = 0;
       let cumLucroIgnorado = 0;
+      let cumLucroCaixaNormal = 0;
+      let cumLucroCaixaIgnorado = 0;
       let cumIgnoredCount = 0;
+
       let cumFaturamentoAnt = 0;
       let cumLucroLiquidoAnt = 0;
       let cumLucroPatrimonioAnt = 0;
       let cumDespesasOperacionaisAnt = 0;
       let cumDespesasTotaisAnt = 0;
       let cumDespesasPessoaisAnt = 0;
+
+      let cumFaturamentoAntNormal = 0;
+      let cumFaturamentoAntIgnorado = 0;
+      let cumDespesasAntNormal = 0;
+      let cumDespesasAntIgnoradas = 0;
+      let cumDespesasOpAntNormal = 0;
+      let cumDespesasOpAntIgnoradas = 0;
+      let cumDespesasPerAntNormal = 0;
+      let cumDespesasPerAntIgnoradas = 0;
+      let cumLucroAntNormal = 0;
+      let cumLucroAntIgnorado = 0;
+      let cumLucroCaixaAntNormal = 0;
+      let cumLucroCaixaAntIgnorado = 0;
+      let cumIgnoredCountAnt = 0;
 
       const dailyTrendData: any[] = [];
       const activeDaySet = new Set(filteredDays.map((d) => format(d, 'yyyy-MM-dd')));
@@ -1932,15 +1956,26 @@ export function useDashboardMetrics({
 
         const pastDayStr = format(new Date(day.getTime() - durationOffset), 'yyyy-MM-dd');
         const pastTxs = pastTxsByDate[pastDayStr] || [];
+        const pastRawTxs = globalPeriod === 'all' ? [] : allTxsByDateRaw[pastDayStr] || [];
+        const pastNormalTxs = pastRawTxs.filter((t) => !t.ignore_in_charts);
+        const pastIgnoredTxs = pastRawTxs.filter((t) => Boolean(t.ignore_in_charts));
+
         const { income, expense, net, opExpPuro, perExp, reserveAporte, rendimentosReserva } = calcTotals(dayTxs);
         const normTotals = calcTotals(normalDayTxs);
         const ignTotals = calcTotals(ignoredDayTxs);
         const pastTotals = calcTotals(pastTxs);
+        const pastNormTotals = calcTotals(pastNormalTxs);
+        const pastIgnTotals = calcTotals(pastIgnoredTxs);
 
         const normFat = normTotals.income + (normTotals.rendimentosReserva || 0);
         const ignFat = ignTotals.income + (ignTotals.rendimentosReserva || 0);
         const normLuc = normTotals.net + normTotals.reserveAporte + (normTotals.rendimentosReserva || 0);
         const ignLuc = ignFat - ignTotals.expense;
+
+        const pastNormFat = pastNormTotals.income + (pastNormTotals.rendimentosReserva || 0);
+        const pastIgnFat = pastIgnTotals.income + (pastIgnTotals.rendimentosReserva || 0);
+        const pastNormLuc = pastNormTotals.net + pastNormTotals.reserveAporte + (pastNormTotals.rendimentosReserva || 0);
+        const pastIgnLuc = pastIgnFat - pastIgnTotals.expense;
 
         cumDespesasTotais += expense;
         cumDespesasPessoais += perExp;
@@ -1953,8 +1988,14 @@ export function useDashboardMetrics({
         cumFaturamentoIgnorado += ignFat;
         cumDespesasNormal += normTotals.expense;
         cumDespesasIgnoradas += ignTotals.expense;
+        cumDespesasOpNormal += normTotals.opExpPuro;
+        cumDespesasOpIgnoradas += ignTotals.opExpPuro;
+        cumDespesasPerNormal += normTotals.perExp;
+        cumDespesasPerIgnoradas += ignTotals.perExp;
         cumLucroNormal += normLuc;
         cumLucroIgnorado += ignLuc;
+        cumLucroCaixaNormal += normTotals.net;
+        cumLucroCaixaIgnorado += ignTotals.net;
         cumIgnoredCount += ignoredDayTxs.filter((t) => (t as any).payment_status !== 'pending').length;
 
         cumFaturamentoAnt += pastTotals.income + (pastTotals.rendimentosReserva || 0);
@@ -1963,6 +2004,20 @@ export function useDashboardMetrics({
         cumDespesasOperacionaisAnt += pastTotals.opExpPuro;
         cumDespesasTotaisAnt += pastTotals.expense;
         cumDespesasPessoaisAnt += pastTotals.perExp;
+
+        cumFaturamentoAntNormal += pastNormFat;
+        cumFaturamentoAntIgnorado += pastIgnFat;
+        cumDespesasAntNormal += pastNormTotals.expense;
+        cumDespesasAntIgnoradas += pastIgnTotals.expense;
+        cumDespesasOpAntNormal += pastNormTotals.opExpPuro;
+        cumDespesasOpAntIgnoradas += pastIgnTotals.opExpPuro;
+        cumDespesasPerAntNormal += pastNormTotals.perExp;
+        cumDespesasPerAntIgnoradas += pastIgnTotals.perExp;
+        cumLucroAntNormal += pastNormLuc;
+        cumLucroAntIgnorado += pastIgnLuc;
+        cumLucroCaixaAntNormal += pastNormTotals.net;
+        cumLucroCaixaAntIgnorado += pastIgnTotals.net;
+        cumIgnoredCountAnt += pastIgnoredTxs.filter((t) => (t as any).payment_status !== 'pending').length;
 
         if (!activeDaySet.has(dayStr)) return;
 
@@ -1974,28 +2029,74 @@ export function useDashboardMetrics({
           Faturamento: Number(cumFaturamento.toFixed(2)),
           LucroLiquido: Number(cumLucroLiquido.toFixed(2)),
           LucroPatrimonio: Number(cumLucroPatrimonio.toFixed(2)),
+
           FaturamentoNormal: Number(cumFaturamentoNormal.toFixed(2)),
           FaturamentoIgnorado: Number(cumFaturamentoIgnorado.toFixed(2)),
           FaturamentoTotal: Number((cumFaturamentoNormal + cumFaturamentoIgnorado).toFixed(2)),
+
           DespesasTotaisNormal: Number(cumDespesasNormal.toFixed(2)),
           DespesasTotaisIgnoradas: Number(cumDespesasIgnoradas.toFixed(2)),
           DespesasTotaisTotal: Number((cumDespesasNormal + cumDespesasIgnoradas).toFixed(2)),
+
+          DespesasOperacionaisNormal: Number(cumDespesasOpNormal.toFixed(2)),
+          DespesasOperacionaisIgnoradas: Number(cumDespesasOpIgnoradas.toFixed(2)),
+          DespesasOperacionaisTotal: Number((cumDespesasOpNormal + cumDespesasOpIgnoradas).toFixed(2)),
+
+          DespesasPessoaisNormal: Number(cumDespesasPerNormal.toFixed(2)),
+          DespesasPessoaisIgnoradas: Number(cumDespesasPerIgnoradas.toFixed(2)),
+          DespesasPessoaisTotal: Number((cumDespesasPerNormal + cumDespesasPerIgnoradas).toFixed(2)),
+
           LucroPatrimonioNormal: Number(cumLucroNormal.toFixed(2)),
           LucroPatrimonioIgnorado: Number(cumLucroIgnorado.toFixed(2)),
           LucroPatrimonioTotal: Number((cumLucroNormal + cumLucroIgnorado).toFixed(2)),
+
+          LucroLiquidoNormal: Number(cumLucroCaixaNormal.toFixed(2)),
+          LucroLiquidoIgnorado: Number(cumLucroCaixaIgnorado.toFixed(2)),
+          LucroLiquidoTotal: Number((cumLucroCaixaNormal + cumLucroCaixaIgnorado).toFixed(2)),
+
           ignoredCountCum: cumIgnoredCount,
+
           FaturamentoAnt: Number(cumFaturamentoAnt.toFixed(2)),
           LucroLiquidoAnt: Number(cumLucroLiquidoAnt.toFixed(2)),
           LucroPatrimonioAnt: Number(cumLucroPatrimonioAnt.toFixed(2)),
           DespesasOperacionaisAnt: Number(cumDespesasOperacionaisAnt.toFixed(2)),
           DespesasTotaisAnt: Number(cumDespesasTotaisAnt.toFixed(2)),
           DespesasPessoaisAnt: Number(cumDespesasPessoaisAnt.toFixed(2)),
+
+          FaturamentoAntNormal: Number(cumFaturamentoAntNormal.toFixed(2)),
+          FaturamentoAntIgnorado: Number(cumFaturamentoAntIgnorado.toFixed(2)),
+          FaturamentoAntTotal: Number((cumFaturamentoAntNormal + cumFaturamentoAntIgnorado).toFixed(2)),
+
+          DespesasTotaisAntNormal: Number(cumDespesasAntNormal.toFixed(2)),
+          DespesasTotaisAntIgnoradas: Number(cumDespesasAntIgnoradas.toFixed(2)),
+          DespesasTotaisAntTotal: Number((cumDespesasAntNormal + cumDespesasAntIgnoradas).toFixed(2)),
+
+          DespesasOperacionaisAntNormal: Number(cumDespesasOpAntNormal.toFixed(2)),
+          DespesasOperacionaisAntIgnoradas: Number(cumDespesasOpAntIgnoradas.toFixed(2)),
+          DespesasOperacionaisAntTotal: Number((cumDespesasOpAntNormal + cumDespesasOpAntIgnoradas).toFixed(2)),
+
+          DespesasPessoaisAntNormal: Number(cumDespesasPerAntNormal.toFixed(2)),
+          DespesasPessoaisAntIgnoradas: Number(cumDespesasPerAntIgnoradas.toFixed(2)),
+          DespesasPessoaisAntTotal: Number((cumDespesasPerAntNormal + cumDespesasPerAntIgnoradas).toFixed(2)),
+
+          LucroPatrimonioAntNormal: Number(cumLucroAntNormal.toFixed(2)),
+          LucroPatrimonioAntIgnorado: Number(cumLucroAntIgnorado.toFixed(2)),
+          LucroPatrimonioAntTotal: Number((cumLucroAntNormal + cumLucroAntIgnorado).toFixed(2)),
+
+          LucroLiquidoAntNormal: Number(cumLucroCaixaAntNormal.toFixed(2)),
+          LucroLiquidoAntIgnorado: Number(cumLucroCaixaAntIgnorado.toFixed(2)),
+          LucroLiquidoAntTotal: Number((cumLucroCaixaAntNormal + cumLucroCaixaAntIgnorado).toFixed(2)),
+
+          ignoredCountAntCum: cumIgnoredCountAnt,
         });
       });
 
       return { dailyData, dailyTrendData, scaleLabel: 'Diária' };
     } else {
-      const weeksMap: Record<string, { start: Date; end: Date; txs: Transaction[]; rawTxs: Transaction[]; pastTxs: Transaction[] }> = {};
+      const weeksMap: Record<
+        string,
+        { start: Date; end: Date; txs: Transaction[]; rawTxs: Transaction[]; pastTxs: Transaction[]; pastRawTxs: Transaction[] }
+      > = {};
       dayList.forEach((day) => {
         const startOfW = startOfWeek(day, { weekStartsOn: 1 });
         const startStr = format(startOfW, 'yyyy-MM-dd');
@@ -2005,21 +2106,32 @@ export function useDashboardMetrics({
           const weekTxs: Transaction[] = [];
           const weekRawTxs: Transaction[] = [];
           const pastWeekTxs: Transaction[] = [];
+          const pastWeekRawTxs: Transaction[] = [];
           fullDays.forEach((d) => {
             const dStr = format(d, 'yyyy-MM-dd');
             if (allTxsByDate[dStr]) weekTxs.push(...allTxsByDate[dStr]);
             if (allTxsByDateRaw[dStr]) weekRawTxs.push(...allTxsByDateRaw[dStr]);
-            const pastDStr = format(new Date(d.getTime() - durationOffset), 'yyyy-MM-dd');
-            if (allTxsByDate[pastDStr]) pastWeekTxs.push(...allTxsByDate[pastDStr]);
+            if (globalPeriod !== 'all') {
+              const pastDStr = format(new Date(d.getTime() - durationOffset), 'yyyy-MM-dd');
+              if (allTxsByDate[pastDStr]) pastWeekTxs.push(...allTxsByDate[pastDStr]);
+              if (allTxsByDateRaw[pastDStr]) pastWeekRawTxs.push(...allTxsByDateRaw[pastDStr]);
+            }
           });
-          weeksMap[startStr] = { start: startOfW, end: endOfW, txs: weekTxs, rawTxs: weekRawTxs, pastTxs: pastWeekTxs };
+          weeksMap[startStr] = {
+            start: startOfW,
+            end: endOfW,
+            txs: weekTxs,
+            rawTxs: weekRawTxs,
+            pastTxs: pastWeekTxs,
+            pastRawTxs: pastWeekRawTxs,
+          };
         }
       });
 
       const sortedWeeksAll = Object.keys(weeksMap)
         .sort()
         .map((key) => weeksMap[key]);
-      const sortedWeeks = sortedWeeksAll.filter((w) => w.txs.length > 0);
+      const sortedWeeks = sortedWeeksAll.filter((w) => w.txs.length > 0 || w.rawTxs.length > 0);
 
       const dailyData = sortedWeeks.map((w) => {
         const { income, expense, rendimentosReserva } = calcTotals(w.txs);
@@ -2040,15 +2152,36 @@ export function useDashboardMetrics({
       let cumFaturamentoIgnorado = 0;
       let cumDespesasNormal = 0;
       let cumDespesasIgnoradas = 0;
+      let cumDespesasOpNormal = 0;
+      let cumDespesasOpIgnoradas = 0;
+      let cumDespesasPerNormal = 0;
+      let cumDespesasPerIgnoradas = 0;
       let cumLucroNormal = 0;
       let cumLucroIgnorado = 0;
+      let cumLucroCaixaNormal = 0;
+      let cumLucroCaixaIgnorado = 0;
       let cumIgnoredCount = 0;
+
       let cumFaturamentoAnt = 0;
       let cumLucroLiquidoAnt = 0;
       let cumLucroPatrimonioAnt = 0;
       let cumDespesasOperacionaisAnt = 0;
       let cumDespesasTotaisAnt = 0;
       let cumDespesasPessoaisAnt = 0;
+
+      let cumFaturamentoAntNormal = 0;
+      let cumFaturamentoAntIgnorado = 0;
+      let cumDespesasAntNormal = 0;
+      let cumDespesasAntIgnoradas = 0;
+      let cumDespesasOpAntNormal = 0;
+      let cumDespesasOpAntIgnoradas = 0;
+      let cumDespesasPerAntNormal = 0;
+      let cumDespesasPerAntIgnoradas = 0;
+      let cumLucroAntNormal = 0;
+      let cumLucroAntIgnorado = 0;
+      let cumLucroCaixaAntNormal = 0;
+      let cumLucroCaixaAntIgnorado = 0;
+      let cumIgnoredCountAnt = 0;
 
       const dailyTrendData: any[] = [];
 
@@ -2058,12 +2191,22 @@ export function useDashboardMetrics({
         const ignoredWeekTxs = w.rawTxs.filter((t) => Boolean(t.ignore_in_charts));
         const normTotals = calcTotals(normalWeekTxs);
         const ignTotals = calcTotals(ignoredWeekTxs);
+
         const pastTotals = calcTotals(w.pastTxs);
+        const pastNormWeekTxs = w.pastRawTxs.filter((t) => !t.ignore_in_charts);
+        const pastIgnWeekTxs = w.pastRawTxs.filter((t) => Boolean(t.ignore_in_charts));
+        const pastNormTotals = calcTotals(pastNormWeekTxs);
+        const pastIgnTotals = calcTotals(pastIgnWeekTxs);
 
         const normFat = normTotals.income + (normTotals.rendimentosReserva || 0);
         const ignFat = ignTotals.income + (ignTotals.rendimentosReserva || 0);
         const normLuc = normTotals.net + normTotals.reserveAporte + (normTotals.rendimentosReserva || 0);
         const ignLuc = ignFat - ignTotals.expense;
+
+        const pastNormFat = pastNormTotals.income + (pastNormTotals.rendimentosReserva || 0);
+        const pastIgnFat = pastIgnTotals.income + (pastIgnTotals.rendimentosReserva || 0);
+        const pastNormLuc = pastNormTotals.net + pastNormTotals.reserveAporte + (pastNormTotals.rendimentosReserva || 0);
+        const pastIgnLuc = pastIgnFat - pastIgnTotals.expense;
 
         cumDespesasTotais += expense;
         cumDespesasPessoais += perExp;
@@ -2076,8 +2219,14 @@ export function useDashboardMetrics({
         cumFaturamentoIgnorado += ignFat;
         cumDespesasNormal += normTotals.expense;
         cumDespesasIgnoradas += ignTotals.expense;
+        cumDespesasOpNormal += normTotals.opExpPuro;
+        cumDespesasOpIgnoradas += ignTotals.opExpPuro;
+        cumDespesasPerNormal += normTotals.perExp;
+        cumDespesasPerIgnoradas += ignTotals.perExp;
         cumLucroNormal += normLuc;
         cumLucroIgnorado += ignLuc;
+        cumLucroCaixaNormal += normTotals.net;
+        cumLucroCaixaIgnorado += ignTotals.net;
         cumIgnoredCount += ignoredWeekTxs.filter((t) => (t as any).payment_status !== 'pending').length;
 
         cumFaturamentoAnt += pastTotals.income + (pastTotals.rendimentosReserva || 0);
@@ -2087,7 +2236,21 @@ export function useDashboardMetrics({
         cumDespesasTotaisAnt += pastTotals.expense;
         cumDespesasPessoaisAnt += pastTotals.perExp;
 
-        if (w.txs.length === 0) return;
+        cumFaturamentoAntNormal += pastNormFat;
+        cumFaturamentoAntIgnorado += pastIgnFat;
+        cumDespesasAntNormal += pastNormTotals.expense;
+        cumDespesasAntIgnoradas += pastIgnTotals.expense;
+        cumDespesasOpAntNormal += pastNormTotals.opExpPuro;
+        cumDespesasOpAntIgnoradas += pastIgnTotals.opExpPuro;
+        cumDespesasPerAntNormal += pastNormTotals.perExp;
+        cumDespesasPerAntIgnoradas += pastIgnTotals.perExp;
+        cumLucroAntNormal += pastNormLuc;
+        cumLucroAntIgnorado += pastIgnLuc;
+        cumLucroCaixaAntNormal += pastNormTotals.net;
+        cumLucroCaixaAntIgnorado += pastIgnTotals.net;
+        cumIgnoredCountAnt += pastIgnWeekTxs.filter((t) => (t as any).payment_status !== 'pending').length;
+
+        if (w.txs.length === 0 && w.rawTxs.length === 0) return;
 
         dailyTrendData.push({
           date: `${format(w.start, 'dd/MM')} - ${format(w.end, 'dd/MM')}`,
@@ -2097,28 +2260,71 @@ export function useDashboardMetrics({
           Faturamento: Number(cumFaturamento.toFixed(2)),
           LucroLiquido: Number(cumLucroLiquido.toFixed(2)),
           LucroPatrimonio: Number(cumLucroPatrimonio.toFixed(2)),
+
           FaturamentoNormal: Number(cumFaturamentoNormal.toFixed(2)),
           FaturamentoIgnorado: Number(cumFaturamentoIgnorado.toFixed(2)),
           FaturamentoTotal: Number((cumFaturamentoNormal + cumFaturamentoIgnorado).toFixed(2)),
+
           DespesasTotaisNormal: Number(cumDespesasNormal.toFixed(2)),
           DespesasTotaisIgnoradas: Number(cumDespesasIgnoradas.toFixed(2)),
           DespesasTotaisTotal: Number((cumDespesasNormal + cumDespesasIgnoradas).toFixed(2)),
+
+          DespesasOperacionaisNormal: Number(cumDespesasOpNormal.toFixed(2)),
+          DespesasOperacionaisIgnoradas: Number(cumDespesasOpIgnoradas.toFixed(2)),
+          DespesasOperacionaisTotal: Number((cumDespesasOpNormal + cumDespesasOpIgnoradas).toFixed(2)),
+
+          DespesasPessoaisNormal: Number(cumDespesasPerNormal.toFixed(2)),
+          DespesasPessoaisIgnoradas: Number(cumDespesasPerIgnoradas.toFixed(2)),
+          DespesasPessoaisTotal: Number((cumDespesasPerNormal + cumDespesasPerIgnoradas).toFixed(2)),
+
           LucroPatrimonioNormal: Number(cumLucroNormal.toFixed(2)),
           LucroPatrimonioIgnorado: Number(cumLucroIgnorado.toFixed(2)),
           LucroPatrimonioTotal: Number((cumLucroNormal + cumLucroIgnorado).toFixed(2)),
+
+          LucroLiquidoNormal: Number(cumLucroCaixaNormal.toFixed(2)),
+          LucroLiquidoIgnorado: Number(cumLucroCaixaIgnorado.toFixed(2)),
+          LucroLiquidoTotal: Number((cumLucroCaixaNormal + cumLucroCaixaIgnorado).toFixed(2)),
+
           ignoredCountCum: cumIgnoredCount,
+
           FaturamentoAnt: Number(cumFaturamentoAnt.toFixed(2)),
           LucroLiquidoAnt: Number(cumLucroLiquidoAnt.toFixed(2)),
           LucroPatrimonioAnt: Number(cumLucroPatrimonioAnt.toFixed(2)),
           DespesasOperacionaisAnt: Number(cumDespesasOperacionaisAnt.toFixed(2)),
           DespesasTotaisAnt: Number(cumDespesasTotaisAnt.toFixed(2)),
           DespesasPessoaisAnt: Number(cumDespesasPessoaisAnt.toFixed(2)),
+
+          FaturamentoAntNormal: Number(cumFaturamentoAntNormal.toFixed(2)),
+          FaturamentoAntIgnorado: Number(cumFaturamentoAntIgnorado.toFixed(2)),
+          FaturamentoAntTotal: Number((cumFaturamentoAntNormal + cumFaturamentoAntIgnorado).toFixed(2)),
+
+          DespesasTotaisAntNormal: Number(cumDespesasAntNormal.toFixed(2)),
+          DespesasTotaisAntIgnoradas: Number(cumDespesasAntIgnoradas.toFixed(2)),
+          DespesasTotaisAntTotal: Number((cumDespesasAntNormal + cumDespesasAntIgnoradas).toFixed(2)),
+
+          DespesasOperacionaisAntNormal: Number(cumDespesasOpAntNormal.toFixed(2)),
+          DespesasOperacionaisAntIgnoradas: Number(cumDespesasOpAntIgnoradas.toFixed(2)),
+          DespesasOperacionaisAntTotal: Number((cumDespesasOpAntNormal + cumDespesasOpAntIgnoradas).toFixed(2)),
+
+          DespesasPessoaisAntNormal: Number(cumDespesasPerAntNormal.toFixed(2)),
+          DespesasPessoaisAntIgnoradas: Number(cumDespesasPerAntIgnoradas.toFixed(2)),
+          DespesasPessoaisAntTotal: Number((cumDespesasPerAntNormal + cumDespesasPerAntIgnoradas).toFixed(2)),
+
+          LucroPatrimonioAntNormal: Number(cumLucroAntNormal.toFixed(2)),
+          LucroPatrimonioAntIgnorado: Number(cumLucroAntIgnorado.toFixed(2)),
+          LucroPatrimonioAntTotal: Number((cumLucroAntNormal + cumLucroAntIgnorado).toFixed(2)),
+
+          LucroLiquidoAntNormal: Number(cumLucroCaixaAntNormal.toFixed(2)),
+          LucroLiquidoAntIgnorado: Number(cumLucroCaixaAntIgnorado.toFixed(2)),
+          LucroLiquidoAntTotal: Number((cumLucroCaixaAntNormal + cumLucroCaixaAntIgnorado).toFixed(2)),
+
+          ignoredCountAntCum: cumIgnoredCountAnt,
         });
       });
 
       return { dailyData, dailyTrendData, scaleLabel: 'Semanal' };
     }
-  }, [dayList, txsByDate, allTxsByDateRaw, isWeeklyScale, currentStart, pastStart, pastTxsByDate, allTxsByDate, calcTotals]);
+  }, [dayList, txsByDate, allTxsByDateRaw, isWeeklyScale, currentStart, pastStart, pastTxsByDate, allTxsByDate, calcTotals, globalPeriod]);
 
   const weeklyGainsExpensesData = useMemo(() => {
     if (!dayList || dayList.length === 0) return [];

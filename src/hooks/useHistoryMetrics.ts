@@ -172,6 +172,14 @@ export function useHistoryMetrics({
     let totalVendaInvestimento = 0;
     let totalDividendosRecebidos = 0;
 
+    let ignoredGanhos = 0;
+    let ignoredOpExpense = 0;
+    let ignoredPerExpense = 0;
+    let ignoredReserveAporte = 0;
+    let ignoredReserveExpense = 0;
+    let ignoredIncomeCount = 0;
+    let ignoredExpenseCount = 0;
+
     transactions.forEach(t => {
       if (t.payment_status === 'pending') return;
       const amount = Number(t.amount);
@@ -254,6 +262,8 @@ export function useHistoryMetrics({
           linked_investment_id: (t as any).linkedInvestmentId,
         });
 
+      const isIgn = Boolean(t.ignore_in_charts);
+
       if (t.type === 'income') {
         const isReserveTx = (t as any).isReserveTx === true;
         const isInvestmentTx = (t as any).isInvestmentTx === true;
@@ -264,20 +274,48 @@ export function useHistoryMetrics({
 
         if (!isInvestmentTx && !isSaleSettlement && !isResgateReserva && !isReserveInternalTransfer) {
           ganhosBrutos += amount;
+          if (isIgn) {
+            ignoredGanhos += amount;
+            ignoredIncomeCount++;
+          }
         }
       } else {
         if (isInvestmentReserveUse) return;
         if (isAporte) {
           rawReserveAporte += amount;
+          if (isIgn) ignoredReserveAporte += amount;
         } else if (isReserveUse) {
           const rawAmt = (t as any).rawAmount !== undefined ? Number((t as any).rawAmount) : amount;
           reserveExpense += rawAmt;
+          if (isIgn) ignoredReserveExpense += rawAmt;
           const effectiveCat = (t as any).originalCategory || t.category;
-          if (isOperationalCategory(effectiveCat, opCats)) opExpensePuro += amount;
-          else perExpense += amount;
+          if (isOperationalCategory(effectiveCat, opCats)) {
+            opExpensePuro += amount;
+            if (isIgn) {
+              ignoredOpExpense += amount;
+              ignoredExpenseCount++;
+            }
+          } else {
+            perExpense += amount;
+            if (isIgn) {
+              ignoredPerExpense += amount;
+              ignoredExpenseCount++;
+            }
+          }
         } else {
-          if (isOperationalCategory(t.category, opCats)) opExpensePuro += amount;
-          else perExpense += amount;
+          if (isOperationalCategory(t.category, opCats)) {
+            opExpensePuro += amount;
+            if (isIgn) {
+              ignoredOpExpense += amount;
+              ignoredExpenseCount++;
+            }
+          } else {
+            perExpense += amount;
+            if (isIgn) {
+              ignoredPerExpense += amount;
+              ignoredExpenseCount++;
+            }
+          }
         }
       }
     });
@@ -288,6 +326,12 @@ export function useHistoryMetrics({
     const lucroLiquido = ganhosBrutos - standardExpense;
     const lucroReal = lucroLiquido + reserveAporte;
     const transactionCount = periodFiltered.length;
+
+    const ignoredGastos = ignoredOpExpense + ignoredPerExpense;
+    const ignoredReserveAporteNet = ignoredReserveAporte - ignoredReserveExpense;
+    const ignoredLucroLiquido = ignoredGanhos - (ignoredGastos + ignoredReserveAporteNet);
+    const ignoredLucroReal = ignoredGanhos - ignoredGastos;
+    const ignoredCount = ignoredIncomeCount + ignoredExpenseCount;
 
     return {
       patrimonio,
@@ -305,6 +349,15 @@ export function useHistoryMetrics({
       totalCompraInvestimento,
       totalVendaInvestimento,
       totalDividendosRecebidos,
+      ignoredGanhos,
+      ignoredGastos,
+      ignoredOpExpense,
+      ignoredPerExpense,
+      ignoredLucroLiquido,
+      ignoredLucroReal,
+      ignoredIncomeCount,
+      ignoredExpenseCount,
+      ignoredCount,
     };
   }, [transactions, reserveTransactions, periodFiltered, settings, reserves, investmentTransactions, dividends]);
 

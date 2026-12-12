@@ -90,6 +90,7 @@ interface DashboardChartsGridProps {
   ignoredSummary: any;
   showIgnoredInCharts: boolean;
   onToggleShowIgnored: () => void;
+  onOpenIgnoredModal?: () => void;
   settings: any;
   hideValues: boolean;
   formatCurrency: (val: any, ignoreHide?: boolean) => string;
@@ -103,6 +104,7 @@ export function DashboardMonthlyTrendCard({
   ignoredSummary,
   showIgnoredInCharts,
   onToggleShowIgnored,
+  onOpenIgnoredModal,
   formatCurrency,
 }: Pick<
   DashboardChartsGridProps,
@@ -112,9 +114,25 @@ export function DashboardMonthlyTrendCard({
   | 'ignoredSummary'
   | 'showIgnoredInCharts'
   | 'onToggleShowIgnored'
+  | 'onOpenIgnoredModal'
   | 'formatCurrency'
 >) {
-  const [monthlyViewMode, setMonthlyViewMode] = useState<'auto' | 'compare' | 'ignored_only'>('auto');
+  const [monthlyViewMode, setMonthlyViewMode] = useState<'default' | 'ignored_only'>('default');
+  const [monthlyVisibleLines, setMonthlyVisibleLines] = useState<Record<string, boolean>>({
+    fat: true,
+    desp: true,
+    lucro: true,
+    fatIgn: true,
+    despIgn: true,
+    lucroIgn: true,
+  });
+
+  const toggleMonthlyLine = (key: string) => {
+    setMonthlyVisibleLines((prev) => ({
+      ...prev,
+      [key]: prev[key] === false,
+    }));
+  };
 
   const trendSummary = useMemo(() => {
     return monthlyTrend.reduce(
@@ -148,13 +166,14 @@ export function DashboardMonthlyTrendCard({
 
   const hasIgnoredInMonths =
     trendSummary.ignCount > 0 || trendSummary.fatIgn > 0 || trendSummary.despIgn > 0;
-  const effectiveMode = !hasIgnoredInMonths ? 'auto' : monthlyViewMode;
-  const isCompareVisual = effectiveMode === 'compare' || (effectiveMode === 'auto' && showIgnoredInCharts && hasIgnoredInMonths);
 
   const renderMonthlyDot = (color: string) => (props: any) => {
     const { cx, cy, payload, index } = props;
     if (cx == null || cy == null) return <g key={`dot-empty-${index}`} />;
-    const hasIgn = (payload?.ignoredCount || 0) > 0 || (payload?.faturamentoIgnorado || 0) > 0 || (payload?.despesasIgnoradas || 0) > 0;
+    const hasIgn =
+      (payload?.ignoredCount || 0) > 0 ||
+      (payload?.faturamentoIgnorado || 0) > 0 ||
+      (payload?.despesasIgnoradas || 0) > 0;
     return (
       <g key={`dot-${color}-${index}`}>
         {hasIgn && (
@@ -165,88 +184,149 @@ export function DashboardMonthlyTrendCard({
     );
   };
 
+  const monthlyLegendItems =
+    monthlyViewMode === 'ignored_only'
+      ? [
+          { key: 'fatIgn', label: 'Ganhos Ignorados', color: '#f59e0b', dashed: false },
+          { key: 'despIgn', label: 'Gastos Ignorados', color: '#fb923c', dashed: false },
+          { key: 'lucroIgn', label: 'Resultado Ignorado', color: '#06b6d4', dashed: false },
+        ]
+      : [
+          {
+            key: 'fat',
+            label: showIgnoredInCharts && hasIgnoredInMonths ? 'Faturamento Total' : 'Faturamento Bruto',
+            color: '#10b981',
+            dashed: false,
+          },
+          {
+            key: 'desp',
+            label: showIgnoredInCharts && hasIgnoredInMonths ? 'Gasto Total (c/ Ign.)' : 'Gasto Total',
+            color: '#ef4444',
+            dashed: false,
+          },
+          {
+            key: 'lucro',
+            label: showIgnoredInCharts && hasIgnoredInMonths ? 'Lucro Total' : 'Lucro Líquido',
+            color: '#06b6d4',
+            dashed: false,
+          },
+          ...(showIgnoredInCharts && hasIgnoredInMonths
+            ? [
+                { key: 'fatIgn', label: 'Ganhos Ignorados', color: '#34d399', dashed: true },
+                { key: 'despIgn', label: 'Gastos Ignorados', color: '#fb923c', dashed: true },
+                { key: 'lucroIgn', label: 'Lucro Ignorado', color: '#38bdf8', dashed: true },
+              ]
+            : []),
+        ];
+
   return (
     <Card className="border border-border/80 shadow-xs rounded-2xl overflow-hidden">
-      <CardHeader className="pb-2">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <CardHeader className="pb-3 space-y-3">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
           <div>
             <CardTitle className="text-xs sm:text-sm font-extrabold uppercase tracking-wider text-muted-foreground">
               Evolução Mensal
             </CardTitle>
             <CardDescription className="text-xs mt-0.5">
-              {monthlyTrendPeriod === '6m'
-                ? 'Faturamento bruto, gasto total e lucro líquido nos últimos 6 meses.'
-                : monthlyTrendPeriod === '12m'
-                  ? 'Faturamento bruto, gasto total e lucro líquido nos últimos 12 meses.'
-                  : 'Histórico completo de faturamento bruto, gasto total e lucro líquido (incluindo Março e Abril).'}
+              {monthlyViewMode === 'ignored_only'
+                ? 'Exibindo exclusivamente lançamentos marcados como ignorados por mês.'
+                : showIgnoredInCharts && hasIgnoredInMonths
+                  ? 'Linha principal com Total (Normal + Ignorado) e linha tracejada destacando os Ignorados.'
+                  : monthlyTrendPeriod === '6m'
+                    ? 'Faturamento bruto, gasto total e lucro líquido nos últimos 6 meses.'
+                    : monthlyTrendPeriod === '12m'
+                      ? 'Faturamento bruto, gasto total e lucro líquido nos últimos 12 meses.'
+                      : 'Histórico completo de faturamento bruto, gasto total e lucro líquido.'}
             </CardDescription>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
-            {hasIgnoredInMonths && (
-              <div className="flex items-center gap-1 bg-muted/60 p-1 rounded-xl border border-border/60 shrink-0">
-                {(
-                  [
-                    { id: 'auto', label: showIgnoredInCharts ? 'Total + Base' : 'Padrão' },
-                    { id: 'compare', label: 'Comparar Total' },
-                    { id: 'ignored_only', label: 'Só Ignorados' },
-                  ] as const
-                ).map((mode) => (
-                  <button
-                    key={mode.id}
-                    type="button"
-                    onClick={() => setMonthlyViewMode(mode.id)}
-                    className={`px-2 py-1 text-[10.5px] font-extrabold rounded-lg transition-all cursor-pointer whitespace-nowrap ${
-                      effectiveMode === mode.id
-                        ? mode.id === 'ignored_only'
-                          ? 'bg-amber-500 text-zinc-950 shadow-xs'
-                          : 'bg-background text-foreground shadow-xs ring-1 ring-border/50'
-                        : 'text-muted-foreground hover:text-foreground'
-                    }`}
-                  >
-                    {mode.label}
-                  </button>
-                ))}
-              </div>
-            )}
+          <div className="h-8 flex items-center gap-0.5 bg-muted/60 p-0.5 rounded-xl border border-border/60 shrink-0 self-start sm:self-auto">
+            {(['6m', '12m', 'all'] as const).map((p) => (
+              <button
+                key={p}
+                type="button"
+                onClick={() => onSetMonthlyTrendPeriod(p)}
+                className={`h-7 px-2.5 text-[11px] font-black rounded-lg transition-all cursor-pointer whitespace-nowrap ${
+                  monthlyTrendPeriod === p
+                    ? 'bg-background text-foreground shadow-xs ring-1 ring-border/50'
+                    : 'text-muted-foreground hover:text-foreground'
+                }`}
+              >
+                {p === '6m' ? '6 Meses' : p === '12m' ? '12 Meses' : 'Desde o Início'}
+              </button>
+            ))}
+          </div>
+        </div>
 
-            {ignoredSummary.allCount > 0 && (
+        {/* Aligned Control Strip */}
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-2.5 border-t border-border/40">
+          <div className="h-8 inline-flex items-center gap-0.5 bg-muted/60 p-0.5 rounded-xl border border-border/60 shrink-0">
+            {(
+              [
+                { id: 'default', label: 'Padrão' },
+                { id: 'ignored_only', label: `Só Ignorados${ignoredSummary.allCount > 0 ? ` (${ignoredSummary.allCount})` : ''}` },
+              ] as const
+            ).map((mode) => (
+              <button
+                key={mode.id}
+                type="button"
+                onClick={() => setMonthlyViewMode(mode.id)}
+                className={`h-7 px-2.5 text-[11px] font-extrabold rounded-lg transition-all cursor-pointer whitespace-nowrap ${
+                  monthlyViewMode === mode.id
+                    ? mode.id === 'ignored_only'
+                      ? 'bg-amber-500 text-zinc-950 shadow-xs'
+                      : 'bg-background text-foreground shadow-xs ring-1 ring-border/50'
+                    : 'text-muted-foreground hover:text-foreground'
+                }`}
+              >
+                {mode.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-1.5">
+            {ignoredSummary.allCount > 0 && monthlyViewMode === 'default' && (
               <button
                 type="button"
                 onClick={onToggleShowIgnored}
-                className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-[11px] font-bold transition-all cursor-pointer ${
+                className={`h-8 inline-flex items-center gap-1.5 px-2.5 rounded-xl border text-[11px] font-bold transition-all cursor-pointer whitespace-nowrap shrink-0 ${
                   showIgnoredInCharts
-                    ? 'bg-amber-500/15 border-amber-500/40 text-amber-600 dark:text-amber-400 hover:bg-amber-500/25'
+                    ? 'bg-amber-500/15 border-amber-500/45 text-amber-600 dark:text-amber-400 hover:bg-amber-500/25'
                     : 'bg-muted/40 border-border/60 text-muted-foreground hover:text-foreground hover:bg-muted/70'
                 }`}
-                title={showIgnoredInCharts ? 'Ocultar lançamentos/despesas ignorados deste gráfico' : 'Incluir lançamentos/despesas ignorados neste gráfico'}
+                title={
+                  showIgnoredInCharts
+                    ? 'Ocultar lançamentos/despesas ignorados deste gráfico'
+                    : 'Mostrar Total (c/ Ignorados) na linha principal e Ignorados tracejados'
+                }
               >
-                {showIgnoredInCharts ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
-                <span>{showIgnoredInCharts ? `Com ignorados (${ignoredSummary.allCount})` : `Ignorados (${ignoredSummary.allCount})`}</span>
+                {showIgnoredInCharts ? <Eye className="w-3.5 h-3.5 shrink-0" /> : <EyeOff className="w-3.5 h-3.5 shrink-0" />}
+                <span>{showIgnoredInCharts ? `Com ignorados (${ignoredSummary.allCount})` : `Mostrar ignorados (${ignoredSummary.allCount})`}</span>
               </button>
             )}
 
-            <div className="flex items-center gap-1 bg-muted/60 p-1 rounded-xl border border-border/60 shrink-0">
-              {(['6m', '12m', 'all'] as const).map((p) => (
-                <button
-                  key={p}
-                  type="button"
-                  onClick={() => onSetMonthlyTrendPeriod(p)}
-                  className={`px-2.5 py-1 text-[11px] font-black rounded-lg transition-all cursor-pointer ${
-                    monthlyTrendPeriod === p ? 'bg-background text-foreground shadow-xs ring-1 ring-border/50' : 'text-muted-foreground hover:text-foreground'
-                  }`}
-                >
-                  {p === '6m' ? '6 Meses' : p === '12m' ? '12 Meses' : 'Desde o Início'}
-                </button>
-              ))}
-            </div>
+            {onOpenIgnoredModal && (
+              <button
+                type="button"
+                onClick={onOpenIgnoredModal}
+                className={`h-8 inline-flex items-center gap-1.5 px-2.5 rounded-xl border text-[11px] font-bold transition-all cursor-pointer whitespace-nowrap shrink-0 ${
+                  ignoredSummary.allCount > 0
+                    ? 'bg-amber-500/10 border-amber-500/35 text-amber-600 dark:text-amber-400 hover:bg-amber-500/20'
+                    : 'bg-muted/30 border-border/60 text-muted-foreground hover:text-foreground hover:bg-muted/60'
+                }`}
+                title="Abrir lista e gerenciar lançamentos ignorados"
+              >
+                <Layers className="w-3.5 h-3.5 shrink-0" />
+                <span>Ignorados ({ignoredSummary.allCount})</span>
+              </button>
+            )}
           </div>
         </div>
 
         {hasIgnoredInMonths && (
-          <div className="mt-3 grid grid-cols-1 sm:grid-cols-3 gap-2 pt-2.5 border-t border-border/50 text-[11px]">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1 text-[11px]">
             <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-muted/25 border border-border/40">
-              <span className="font-bold text-muted-foreground">Normal (Nos Gráficos)</span>
+              <span className="font-bold text-muted-foreground">Normal (Base)</span>
               <span className="font-mono tabular-nums font-extrabold text-foreground">
                 {formatCurrency(trendSummary.fatNormal)} · -{formatCurrency(trendSummary.despNormal)}
               </span>
@@ -260,7 +340,7 @@ export function DashboardMonthlyTrendCard({
               </span>
             </div>
             <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-emerald-500/10 border border-emerald-500/25">
-              <span className="font-bold text-emerald-600 dark:text-emerald-400">Total Geral (c/ Ign.)</span>
+              <span className="font-bold text-emerald-600 dark:text-emerald-400">Total (c/ Ign.)</span>
               <span className="font-mono tabular-nums font-extrabold text-emerald-600 dark:text-emerald-400">
                 {formatCurrency(trendSummary.fatTotal)} · -{formatCurrency(trendSummary.despTotal)}
               </span>
@@ -268,110 +348,169 @@ export function DashboardMonthlyTrendCard({
           </div>
         )}
       </CardHeader>
-      <CardContent className="h-[360px] w-full pt-3">
-        <ResponsiveContainer width="100%" height={340}>
-          <ComposedChart data={monthlyTrend} margin={{ top: 15, right: 15, left: -15, bottom: 15 }}>
-            <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#27272a" />
-            <XAxis dataKey="month" axisLine={false} tickLine={false} tick={{ fontSize: 11, fill: '#71717a', fontWeight: 'bold' }} />
-            <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 11, fill: '#71717a', fontWeight: 'bold' }} tickFormatter={(val) => `R$ ${Math.round(val).toLocaleString('pt-BR')}`} />
-            <RechartsTooltip
-              cursor={{ stroke: '#3f3f46', strokeWidth: 1 }}
-              content={({ active, payload, label }) => {
-                if (!active || !payload || !payload.length) return null;
-                const d = payload[0].payload;
-                const hasMonthIgnored =
-                  (d.ignoredCount || 0) > 0 || (d.faturamentoIgnorado || 0) > 0 || (d.despesasIgnoradas || 0) > 0;
 
-                return (
-                  <div className="bg-zinc-950 border border-zinc-800/90 p-3.5 rounded-2xl shadow-2xl space-y-2.5 min-w-[265px] max-w-[330px]">
-                    <div className="flex items-center justify-between gap-3 border-b border-zinc-800/80 pb-1.5">
-                      <p className="text-xs font-black text-zinc-100">{d.fullMonth || label}</p>
-                      {hasMonthIgnored && (
-                        <span className="text-[10px] font-bold text-amber-400 tabular-nums">
-                          {d.ignoredCount} ignorado{d.ignoredCount === 1 ? '' : 's'}
-                        </span>
-                      )}
-                    </div>
-
-                    {!hasMonthIgnored ? (
-                      <div className="space-y-1.5 text-[11px]">
-                        <div className="flex items-center justify-between gap-6">
-                          <span className="text-emerald-400 font-bold">Faturamento Bruto</span>
-                          <span className="font-mono tabular-nums font-black text-zinc-100">{formatCurrency(d.faturamentoTotal)}</span>
-                        </div>
-                        <div className="flex items-center justify-between gap-6">
-                          <span className="text-rose-400 font-bold">Gasto Total</span>
-                          <span className="font-mono tabular-nums font-black text-zinc-100">{formatCurrency(d.despesasTotal)}</span>
-                        </div>
-                        <div className="flex items-center justify-between gap-6 pt-1 border-t border-zinc-800/70">
-                          <span className="text-cyan-400 font-bold">Lucro Líquido</span>
-                          <span className="font-mono tabular-nums font-black text-cyan-300">{formatCurrency(d.lucroTotal)}</span>
-                        </div>
-                      </div>
-                    ) : (
-                      <div className="space-y-2 text-[10.5px]">
-                        <div className="grid grid-cols-4 gap-2 text-[9.5px] font-extrabold uppercase tracking-wider text-zinc-500">
-                          <span>Métrica</span>
-                          <span className="text-right">Normal</span>
-                          <span className="text-right text-amber-400">Ignorado</span>
-                          <span className="text-right text-zinc-200">Total</span>
-                        </div>
-
-                        <div className="grid grid-cols-4 gap-2 items-center font-mono tabular-nums">
-                          <span className="font-sans font-bold text-emerald-400">Ganhos</span>
-                          <span className="text-right text-zinc-300">{formatCurrency(d.faturamentoNormal)}</span>
-                          <span className="text-right text-amber-400 font-bold">+{formatCurrency(d.faturamentoIgnorado)}</span>
-                          <span className="text-right text-emerald-300 font-black">{formatCurrency(d.faturamentoTotal)}</span>
-                        </div>
-
-                        <div className="grid grid-cols-4 gap-2 items-center font-mono tabular-nums">
-                          <span className="font-sans font-bold text-rose-400">Gastos</span>
-                          <span className="text-right text-zinc-300">{formatCurrency(d.despesasNormal)}</span>
-                          <span className="text-right text-amber-400 font-bold">+{formatCurrency(d.despesasIgnoradas)}</span>
-                          <span className="text-right text-rose-300 font-black">{formatCurrency(d.despesasTotal)}</span>
-                        </div>
-
-                        <div className="grid grid-cols-4 gap-2 items-center font-mono tabular-nums pt-1.5 border-t border-zinc-800/80">
-                          <span className="font-sans font-bold text-cyan-400">Lucro</span>
-                          <span className="text-right text-zinc-300">{formatCurrency(d.lucroNormal)}</span>
-                          <span className={`text-right font-bold ${d.lucroIgnorado >= 0 ? 'text-amber-400' : 'text-orange-400'}`}>
-                            {d.lucroIgnorado >= 0 ? '+' : ''}{formatCurrency(d.lucroIgnorado)}
-                          </span>
-                          <span className="text-right text-cyan-300 font-black">{formatCurrency(d.lucroTotal)}</span>
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                );
-              }}
-            />
-            <Legend iconSize={8} iconType="circle" verticalAlign="bottom" height={36} wrapperStyle={{ fontSize: 11, paddingTop: 10, fontWeight: 'bold' }} />
-
-            {effectiveMode === 'ignored_only' ? (
-              <>
-                <Bar dataKey="faturamentoIgnorado" name="Ganhos Ignorados" fill="#f59e0b" radius={[4, 4, 0, 0]} maxBarSize={24} />
-                <Bar dataKey="despesasIgnoradas" name="Gastos Ignorados" fill="#fb923c" radius={[4, 4, 0, 0]} maxBarSize={24} />
-                <Line type="monotone" dataKey="lucroIgnorado" name="Resultado dos Ignorados" stroke="#06b6d4" strokeWidth={2.5} dot={{ r: 4, stroke: '#06b6d4', strokeWidth: 2, fill: '#18181b' }} />
-              </>
-            ) : isCompareVisual ? (
-              <>
-                <Bar dataKey="faturamentoIgnorado" name="Ganhos Ignorados" fill="#f59e0b" opacity={0.45} radius={[3, 3, 0, 0]} maxBarSize={14} />
-                <Bar dataKey="despesasIgnoradas" name="Gastos Ignorados" fill="#fb923c" opacity={0.45} radius={[3, 3, 0, 0]} maxBarSize={14} />
-                <Line type="monotone" dataKey="faturamentoNormal" name="Faturamento (Normal)" stroke="#10b981" strokeWidth={2.5} dot={{ r: 3.5, stroke: '#10b981', strokeWidth: 2, fill: '#18181b' }} activeDot={{ r: 5 }} />
-                <Line type="monotone" dataKey="faturamentoTotal" name="Faturamento Total (c/ Ign.)" stroke="#34d399" strokeWidth={2.5} strokeDasharray="5 4" dot={renderMonthlyDot('#34d399')} activeDot={{ r: 6 }} />
-                <Line type="monotone" dataKey="despesasNormal" name="Gasto (Normal)" stroke="#ef4444" strokeWidth={2.5} dot={{ r: 3.5, stroke: '#ef4444', strokeWidth: 2, fill: '#18181b' }} activeDot={{ r: 5 }} />
-                <Line type="monotone" dataKey="despesasTotal" name="Gasto Total (c/ Ign.)" stroke="#fb7185" strokeWidth={2.5} strokeDasharray="5 4" dot={renderMonthlyDot('#fb7185')} activeDot={{ r: 6 }} />
-                <Line type="monotone" dataKey="lucroTotal" name="Lucro Total (c/ Ign.)" stroke="#06b6d4" strokeWidth={2.5} dot={renderMonthlyDot('#06b6d4')} activeDot={{ r: 6 }} />
-              </>
-            ) : (
-              <>
-                <Line type="monotone" dataKey="faturamento" name="Faturamento Bruto" stroke="#10b981" strokeWidth={3} dot={renderMonthlyDot('#10b981')} activeDot={{ r: 6 }} />
-                <Line type="monotone" dataKey="despesas" name="Gasto Total" stroke="#ef4444" strokeWidth={3} dot={renderMonthlyDot('#ef4444')} activeDot={{ r: 6 }} />
-                <Line type="monotone" dataKey="lucroPatrimonio" name="Lucro Líquido" stroke="#06b6d4" strokeWidth={3} dot={renderMonthlyDot('#06b6d4')} activeDot={{ r: 6 }} />
-              </>
+      <CardContent className="w-full pt-2 pb-4 space-y-2.5">
+        {monthlyViewMode === 'ignored_only' && !hasIgnoredInMonths ? (
+          <div className="h-[290px] flex flex-col items-center justify-center gap-2.5 border border-dashed border-border/50 rounded-2xl bg-muted/10 px-4 text-center">
+            <EyeOff className="w-6 h-6 text-muted-foreground/60" />
+            <p className="text-xs font-semibold text-muted-foreground">
+              Nenhum lançamento marcado como ignorado nos meses exibidos.
+            </p>
+            {onOpenIgnoredModal && (
+              <button
+                type="button"
+                onClick={onOpenIgnoredModal}
+                className="h-8 px-3 rounded-xl border border-border bg-card hover:bg-muted text-xs font-bold text-foreground cursor-pointer"
+              >
+                Gerenciar ignorados
+              </button>
             )}
-          </ComposedChart>
-        </ResponsiveContainer>
+          </div>
+        ) : (
+          <div className="h-[300px] w-full">
+            <ResponsiveContainer width="100%" height="100%">
+              <ComposedChart data={monthlyTrend} margin={{ top: 12, right: 14, left: -14, bottom: 4 }}>
+                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#27272a" />
+                <XAxis dataKey="month" axisLine={false} tickLine={false} tick={{ fontSize: 11, fill: '#71717a', fontWeight: 'bold' }} />
+                <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 11, fill: '#71717a', fontWeight: 'bold' }} tickFormatter={(val) => `R$ ${Math.round(val).toLocaleString('pt-BR')}`} />
+                <RechartsTooltip
+                  allowEscapeViewBox={{ x: false, y: false }}
+                  wrapperStyle={{ zIndex: 50, maxWidth: 'calc(100vw - 24px)', pointerEvents: 'none' }}
+                  cursor={{ stroke: '#3f3f46', strokeWidth: 1 }}
+                  content={({ active, payload, label }) => {
+                    if (!active || !payload || !payload.length) return null;
+                    const d = payload[0].payload;
+                    const hasMonthIgnored =
+                      (d.ignoredCount || 0) > 0 || (d.faturamentoIgnorado || 0) > 0 || (d.despesasIgnoradas || 0) > 0;
+
+                    return (
+                      <div className="bg-zinc-950/95 backdrop-blur-md border border-zinc-800/90 p-3 rounded-2xl shadow-2xl space-y-2 w-[238px] sm:w-[276px] max-w-[calc(100vw-28px)] overflow-hidden">
+                        <div className="flex items-center justify-between gap-2 border-b border-zinc-800/80 pb-1.5">
+                          <p className="text-xs font-black text-zinc-100 truncate">{d.fullMonth || label}</p>
+                          {hasMonthIgnored && (
+                            <span className="text-[10px] font-bold text-amber-400 tabular-nums shrink-0">
+                              {d.ignoredCount} ign.
+                            </span>
+                          )}
+                        </div>
+
+                        {!hasMonthIgnored ? (
+                          <div className="space-y-1.5 text-[11px]">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-emerald-400 font-bold truncate">Faturamento Bruto</span>
+                              <span className="font-mono tabular-nums font-black text-zinc-100 shrink-0">{formatCurrency(d.faturamentoTotal)}</span>
+                            </div>
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-rose-400 font-bold truncate">Gasto Total</span>
+                              <span className="font-mono tabular-nums font-black text-zinc-100 shrink-0">{formatCurrency(d.despesasTotal)}</span>
+                            </div>
+                            <div className="flex items-center justify-between gap-2 pt-1 border-t border-zinc-800/70">
+                              <span className="text-cyan-400 font-bold truncate">Lucro Líquido</span>
+                              <span className="font-mono tabular-nums font-black text-cyan-300 shrink-0">{formatCurrency(d.lucroTotal)}</span>
+                            </div>
+                          </div>
+                        ) : (
+                          <div className="space-y-2 text-[10.5px]">
+                            <div className="space-y-0.5">
+                              <div className="flex items-baseline justify-between gap-2">
+                                <span className="font-bold text-emerald-400">Ganhos (Total)</span>
+                                <span className="font-mono tabular-nums font-black text-emerald-300 shrink-0">{formatCurrency(d.faturamentoTotal)}</span>
+                              </div>
+                              <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 pl-2 border-l-2 border-amber-500/45 text-[9.5px] font-mono tabular-nums">
+                                <span className="text-zinc-400">Norm: <strong className="text-zinc-200">{formatCurrency(d.faturamentoNormal)}</strong></span>
+                                <span className="text-amber-400 font-bold">Ign: +{formatCurrency(d.faturamentoIgnorado)}</span>
+                              </div>
+                            </div>
+
+                            <div className="space-y-0.5">
+                              <div className="flex items-baseline justify-between gap-2">
+                                <span className="font-bold text-rose-400">Gastos (Total)</span>
+                                <span className="font-mono tabular-nums font-black text-rose-300 shrink-0">{formatCurrency(d.despesasTotal)}</span>
+                              </div>
+                              <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 pl-2 border-l-2 border-amber-500/45 text-[9.5px] font-mono tabular-nums">
+                                <span className="text-zinc-400">Norm: <strong className="text-zinc-200">{formatCurrency(d.despesasNormal)}</strong></span>
+                                <span className="text-amber-400 font-bold">Ign: +{formatCurrency(d.despesasIgnoradas)}</span>
+                              </div>
+                            </div>
+
+                            <div className="space-y-0.5 pt-1.5 border-t border-zinc-800/80">
+                              <div className="flex items-baseline justify-between gap-2">
+                                <span className="font-bold text-cyan-400">Lucro (Total)</span>
+                                <span className="font-mono tabular-nums font-black text-cyan-300 shrink-0">{formatCurrency(d.lucroTotal)}</span>
+                              </div>
+                              <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 pl-2 border-l-2 border-amber-500/45 text-[9.5px] font-mono tabular-nums">
+                                <span className="text-zinc-400">Norm: <strong className="text-zinc-200">{formatCurrency(d.lucroNormal)}</strong></span>
+                                <span className={`font-bold ${d.lucroIgnorado >= 0 ? 'text-amber-400' : 'text-orange-400'}`}>
+                                  Ign: {d.lucroIgnorado >= 0 ? '+' : ''}{formatCurrency(d.lucroIgnorado)}
+                                </span>
+                              </div>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  }}
+                />
+
+                {monthlyViewMode === 'ignored_only' ? (
+                  <>
+                    <Bar dataKey="faturamentoIgnorado" name="Ganhos Ignorados" fill="#f59e0b" radius={[4, 4, 0, 0]} maxBarSize={24} hide={monthlyVisibleLines.fatIgn === false} />
+                    <Bar dataKey="despesasIgnoradas" name="Gastos Ignorados" fill="#fb923c" radius={[4, 4, 0, 0]} maxBarSize={24} hide={monthlyVisibleLines.despIgn === false} />
+                    <Line type="monotone" dataKey="lucroIgnorado" name="Resultado Ignorado" stroke="#06b6d4" strokeWidth={2.5} dot={{ r: 4, stroke: '#06b6d4', strokeWidth: 2, fill: '#18181b' }} hide={monthlyVisibleLines.lucroIgn === false} />
+                  </>
+                ) : showIgnoredInCharts && hasIgnoredInMonths ? (
+                  <>
+                    <Line type="monotone" dataKey="faturamentoTotal" name="Faturamento Total" stroke="#10b981" strokeWidth={3} dot={renderMonthlyDot('#10b981')} activeDot={{ r: 6 }} hide={monthlyVisibleLines.fat === false} />
+                    <Line type="monotone" dataKey="faturamentoIgnorado" name="Ganhos Ignorados" stroke="#34d399" strokeWidth={2} strokeDasharray="5 4" dot={false} activeDot={{ r: 5 }} hide={monthlyVisibleLines.fatIgn === false} />
+                    <Line type="monotone" dataKey="despesasTotal" name="Gasto Total (c/ Ign.)" stroke="#ef4444" strokeWidth={3} dot={renderMonthlyDot('#ef4444')} activeDot={{ r: 6 }} hide={monthlyVisibleLines.desp === false} />
+                    <Line type="monotone" dataKey="despesasIgnoradas" name="Gastos Ignorados" stroke="#fb923c" strokeWidth={2} strokeDasharray="5 4" dot={false} activeDot={{ r: 5 }} hide={monthlyVisibleLines.despIgn === false} />
+                    <Line type="monotone" dataKey="lucroTotal" name="Lucro Total" stroke="#06b6d4" strokeWidth={3} dot={renderMonthlyDot('#06b6d4')} activeDot={{ r: 6 }} hide={monthlyVisibleLines.lucro === false} />
+                    <Line type="monotone" dataKey="lucroIgnorado" name="Lucro Ignorado" stroke="#38bdf8" strokeWidth={2} strokeDasharray="5 4" dot={false} activeDot={{ r: 5 }} hide={monthlyVisibleLines.lucroIgn === false} />
+                  </>
+                ) : (
+                  <>
+                    <Line type="monotone" dataKey="faturamentoNormal" name="Faturamento Bruto" stroke="#10b981" strokeWidth={3} dot={renderMonthlyDot('#10b981')} activeDot={{ r: 6 }} hide={monthlyVisibleLines.fat === false} />
+                    <Line type="monotone" dataKey="despesasNormal" name="Gasto Total" stroke="#ef4444" strokeWidth={3} dot={renderMonthlyDot('#ef4444')} activeDot={{ r: 6 }} hide={monthlyVisibleLines.desp === false} />
+                    <Line type="monotone" dataKey="lucroNormal" name="Lucro Líquido" stroke="#06b6d4" strokeWidth={3} dot={renderMonthlyDot('#06b6d4')} activeDot={{ r: 6 }} hide={monthlyVisibleLines.lucro === false} />
+                  </>
+                )}
+              </ComposedChart>
+            </ResponsiveContainer>
+          </div>
+        )}
+
+        {/* Interactive Legend Buttons */}
+        <div className="flex flex-wrap items-center justify-center gap-1.5 pt-2 border-t border-border/35">
+          {monthlyLegendItems.map((item) => {
+            const isActive = monthlyVisibleLines[item.key] !== false;
+            return (
+              <button
+                key={item.key}
+                type="button"
+                onClick={() => toggleMonthlyLine(item.key)}
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-bold transition-all cursor-pointer select-none whitespace-nowrap ${
+                  isActive
+                    ? 'bg-muted/35 border-border/70 text-foreground hover:bg-muted/70'
+                    : 'bg-transparent border-border/30 text-muted-foreground opacity-45 line-through hover:opacity-75'
+                }`}
+                title={isActive ? `Clique para ocultar ${item.label}` : `Clique para mostrar ${item.label}`}
+              >
+                {item.dashed ? (
+                  <span
+                    className="w-3.5 h-0 border-t-2 border-dashed shrink-0"
+                    style={{ borderColor: item.color }}
+                  />
+                ) : (
+                  <span
+                    className="w-2.5 h-2.5 rounded-full shrink-0"
+                    style={{ backgroundColor: item.color }}
+                  />
+                )}
+                <span>{item.label}</span>
+              </button>
+            );
+          })}
+        </div>
       </CardContent>
     </Card>
   );
@@ -388,6 +527,7 @@ export function DashboardAnalyticsChartsSection({
   ignoredSummary,
   showIgnoredInCharts,
   onToggleShowIgnored,
+  onOpenIgnoredModal,
   periodLabel,
   onCyclePeriod,
   hideValues,
@@ -404,175 +544,676 @@ export function DashboardAnalyticsChartsSection({
   | 'ignoredSummary'
   | 'showIgnoredInCharts'
   | 'onToggleShowIgnored'
+  | 'onOpenIgnoredModal'
   | 'periodLabel'
   | 'onCyclePeriod'
   | 'hideValues'
   | 'formatCurrency'
 >) {
-  const formatLegendText = (value: string, entry: any) => {
-    const dataKey = entry.dataKey;
-    const isActive = visibleLines[dataKey || ''] !== false;
-    return (
-      <span style={{ color: isActive ? '#f4f4f5' : '#71717a', opacity: isActive ? 1 : 0.4, paddingRight: 8 }} className="select-none inline-flex items-center">
-        {value}
-      </span>
+  const [dailyViewMode, setDailyViewMode] = useState<'default' | 'compare' | 'ignored_only'>('default');
+
+  const lastDailyPoint = dailyTrendData.length > 0 ? dailyTrendData[dailyTrendData.length - 1] : null;
+  const hasIgnoredCurrent =
+    ignoredSummary.periodCount > 0 ||
+    Boolean(
+      lastDailyPoint &&
+        ((lastDailyPoint.ignoredCountCum || 0) > 0 ||
+          (lastDailyPoint.FaturamentoIgnorado || 0) > 0 ||
+          (lastDailyPoint.DespesasTotaisIgnoradas || 0) > 0)
     );
+  const hasIgnoredPast = Boolean(
+    lastDailyPoint &&
+      ((lastDailyPoint.ignoredCountAntCum || 0) > 0 ||
+        (lastDailyPoint.FaturamentoAntIgnorado || 0) > 0 ||
+        (lastDailyPoint.DespesasTotaisAntIgnoradas || 0) > 0)
+  );
+  const hasAnyIgnoredInCompare = hasIgnoredCurrent || hasIgnoredPast;
+
+  const showPastOverlay = visibleLines.ShowPastComparison !== false;
+
+  const dailyLegendItems = useMemo(() => {
+    if (dailyViewMode === 'ignored_only') {
+      return [
+        { key: 'FaturamentoIgnorado', label: 'Ganhos Ignorados', color: '#f59e0b', dashed: false },
+        { key: 'DespesasTotaisIgnoradas', label: 'Despesas Ignoradas', color: '#fb923c', dashed: false },
+        { key: 'LucroPatrimonioIgnorado', label: 'Resultado Ignorado', color: '#06b6d4', dashed: false },
+      ];
+    }
+
+    const baseSeries = [
+      {
+        key: 'Faturamento',
+        label: showIgnoredInCharts && hasIgnoredCurrent ? 'Faturamento Total' : 'Faturamento',
+        color: '#10b981',
+        dashed: false,
+      },
+      {
+        key: 'DespesasTotais',
+        label: showIgnoredInCharts && hasIgnoredCurrent ? 'Despesas Totais (c/ Ign.)' : 'Despesas Totais',
+        color: '#ef4444',
+        dashed: false,
+      },
+      {
+        key: 'LucroPatrimonio',
+        label: showIgnoredInCharts && hasIgnoredCurrent ? 'Lucro Líquido Total' : 'Lucro Líquido',
+        color: '#06b6d4',
+        dashed: false,
+      },
+      {
+        key: 'DespesasOperacionais',
+        label: 'Despesas Op.',
+        color: '#f59e0b',
+        dashed: false,
+      },
+      {
+        key: 'DespesasPessoais',
+        label: 'Despesas Pess.',
+        color: '#a855f7',
+        dashed: false,
+      },
+      {
+        key: 'LucroLiquido',
+        label: 'Lucro do Caixa',
+        color: '#3b82f6',
+        dashed: false,
+      },
+    ];
+
+    if (dailyViewMode === 'default' && showIgnoredInCharts && hasIgnoredCurrent) {
+      return [
+        ...baseSeries,
+        { key: 'FaturamentoIgnorado', label: 'Fat. Ignorado', color: '#34d399', dashed: true },
+        { key: 'DespesasTotaisIgnoradas', label: 'Desp. Ignoradas', color: '#fb923c', dashed: true },
+        { key: 'LucroPatrimonioIgnorado', label: 'Lucro Ignorado', color: '#38bdf8', dashed: true },
+      ];
+    }
+
+    if (dailyViewMode === 'compare') {
+      return [
+        ...baseSeries,
+        { key: 'ShowPastComparison', label: 'Período Anterior', color: '#94a3b8', dashed: true },
+      ];
+    }
+
+    return baseSeries;
+  }, [dailyViewMode, showIgnoredInCharts, hasIgnoredCurrent]);
+
+  const formatDeltaPct = (curr: number, prev: number) => {
+    if (prev === 0) return curr > 0 ? '+100%' : '0%';
+    const pct = ((curr - prev) / Math.abs(prev)) * 100;
+    return `${pct >= 0 ? '+' : ''}${pct.toFixed(0)}%`;
   };
 
   return (
     <>
       {/* Daily/Weekly Trend */}
       <Card className="border border-border/80 shadow-xs rounded-2xl overflow-hidden">
-        <CardHeader className="pb-2">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <div className="w-2.5 h-2.5 rounded-full bg-violet-500 shrink-0" />
-              <CardTitle className="text-xs sm:text-sm font-extrabold uppercase tracking-wider text-muted-foreground">
-                Evolução {chartDataResult.scaleLabel === 'Semanal' ? 'Semanal' : 'Diária'}
-              </CardTitle>
+        <CardHeader className="pb-3 space-y-3">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+            <div>
+              <div className="flex items-center gap-2">
+                <div className="w-2.5 h-2.5 rounded-full bg-violet-500 shrink-0" />
+                <CardTitle className="text-xs sm:text-sm font-extrabold uppercase tracking-wider text-muted-foreground">
+                  Evolução {chartDataResult.scaleLabel === 'Semanal' ? 'Semanal' : 'Diária'}
+                </CardTitle>
+              </div>
+              <CardDescription className="text-xs mt-0.5">
+                {dailyViewMode === 'ignored_only'
+                  ? 'Evolução acumulada apenas dos lançamentos ignorados no período. Clique na legenda para alternar linhas.'
+                  : dailyViewMode === 'compare'
+                    ? showIgnoredInCharts
+                      ? 'Comparando Período Atual vs Anterior considerando os ignorados em ambos os períodos.'
+                      : 'Comparando Período Atual vs Anterior (somente lançamentos normais, sem ignorados).'
+                    : showIgnoredInCharts && hasIgnoredCurrent
+                      ? 'Linha principal com o Total (Normal + Ignorado) e linha tracejada separada para os Ignorados.'
+                      : 'Faturamento, despesas e lucro acumulado no período. Clique na legenda abaixo para ativar ou desativar linhas.'}
+              </CardDescription>
             </div>
+
+            <button
+              type="button"
+              onClick={onCyclePeriod}
+              title="Clique para alternar período (30 dias ➔ 90 dias ➔ Este Ano)"
+              className="h-8 group inline-flex items-center gap-1.5 px-3 bg-violet-500/10 hover:bg-violet-500/20 border border-violet-500/30 hover:border-violet-500/60 text-violet-600 dark:text-violet-400 text-[11px] font-black rounded-xl transition-all duration-200 cursor-pointer active:scale-95 select-none shrink-0 whitespace-nowrap self-start sm:self-auto"
+            >
+              <span>{periodLabel} • {chartDataResult.scaleLabel}</span>
+              <RotateCw className="w-3 h-3 opacity-75 group-hover:rotate-180 transition-transform duration-500" />
+            </button>
+          </div>
+
+          {/* Aligned Control Strip */}
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-2.5 border-t border-border/40">
+            <div className="h-8 inline-flex items-center gap-0.5 bg-muted/60 p-0.5 rounded-xl border border-border/60 shrink-0">
+              {(
+                [
+                  { id: 'default', label: 'Padrão' },
+                  { id: 'compare', label: 'Comparar' },
+                  {
+                    id: 'ignored_only',
+                    label: `Só Ignorados${(ignoredSummary.periodCount || ignoredSummary.allCount) > 0 ? ` (${ignoredSummary.periodCount || ignoredSummary.allCount})` : ''}`,
+                  },
+                ] as const
+              ).map((mode) => (
+                <button
+                  key={mode.id}
+                  type="button"
+                  onClick={() => setDailyViewMode(mode.id)}
+                  className={`h-7 px-2.5 text-[11px] font-extrabold rounded-lg transition-all cursor-pointer whitespace-nowrap ${
+                    dailyViewMode === mode.id
+                      ? mode.id === 'ignored_only'
+                        ? 'bg-amber-500 text-zinc-950 shadow-xs'
+                        : 'bg-background text-foreground shadow-xs ring-1 ring-border/50'
+                      : 'text-muted-foreground hover:text-foreground'
+                  }`}
+                >
+                  {mode.label}
+                </button>
+              ))}
+            </div>
+
             <div className="flex flex-wrap items-center gap-1.5">
-              {(ignoredSummary.periodCount > 0 || (showIgnoredInCharts && ignoredSummary.allCount > 0)) && (
+              {(hasAnyIgnoredInCompare || ignoredSummary.allCount > 0) && dailyViewMode !== 'ignored_only' && (
                 <button
                   type="button"
                   onClick={onToggleShowIgnored}
-                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full border text-[10px] sm:text-[11px] font-bold transition-all cursor-pointer ${
+                  className={`h-8 inline-flex items-center gap-1.5 px-2.5 rounded-xl border text-[11px] font-bold transition-all cursor-pointer whitespace-nowrap shrink-0 ${
                     showIgnoredInCharts
-                      ? 'bg-amber-500/15 border-amber-500/40 text-amber-600 dark:text-amber-400 hover:bg-amber-500/25'
+                      ? 'bg-amber-500/15 border-amber-500/45 text-amber-600 dark:text-amber-400 hover:bg-amber-500/25'
                       : 'bg-muted/40 border-border/60 text-muted-foreground hover:text-foreground hover:bg-muted/70'
                   }`}
-                  title={showIgnoredInCharts ? 'Ocultar lançamentos/despesas ignorados deste gráfico' : 'Mostrar lançamentos/despesas ignorados neste gráfico'}
+                  title={
+                    dailyViewMode === 'compare'
+                      ? showIgnoredInCharts
+                        ? 'Desativar ignorados na comparação entre períodos'
+                        : 'Incluir lançamentos ignorados tanto no período atual quanto no anterior'
+                      : showIgnoredInCharts
+                        ? 'Ocultar lançamentos ignorados deste gráfico'
+                        : 'Mostrar Total na linha principal e Ignorados tracejados'
+                  }
                 >
-                  {showIgnoredInCharts ? <Eye className="w-3 h-3" /> : <EyeOff className="w-3 h-3" />}
+                  {showIgnoredInCharts ? <Eye className="w-3.5 h-3.5 shrink-0" /> : <EyeOff className="w-3.5 h-3.5 shrink-0" />}
                   <span>
                     {showIgnoredInCharts
                       ? `Com ignorados (${ignoredSummary.periodCount || ignoredSummary.allCount})`
-                      : `Mostrar ignorados (${ignoredSummary.periodCount})`}
+                      : `Mostrar ignorados (${ignoredSummary.periodCount || ignoredSummary.allCount})`}
                   </span>
                 </button>
               )}
-              <button
-                type="button"
-                onClick={onCyclePeriod}
-                title="Clique para alternar período (30 dias ➔ 90 dias ➔ Este Ano)"
-                className="group inline-flex items-center gap-1.5 px-3 py-1 bg-violet-400/10 hover:bg-violet-400/20 border border-violet-400/30 hover:border-violet-400/60 text-violet-400 text-[10px] sm:text-xs font-black rounded-full transition-all duration-200 cursor-pointer shadow-2xs hover:shadow-xs active:scale-95 select-none"
-              >
-                <span>{periodLabel} • {chartDataResult.scaleLabel}</span>
-                <RotateCw className="w-2.5 h-2.5 opacity-70 group-hover:rotate-180 transition-transform duration-500" />
-              </button>
+
+              {onOpenIgnoredModal && (
+                <button
+                  type="button"
+                  onClick={onOpenIgnoredModal}
+                  className={`h-8 inline-flex items-center gap-1.5 px-2.5 rounded-xl border text-[11px] font-bold transition-all cursor-pointer whitespace-nowrap shrink-0 ${
+                    ignoredSummary.periodCount > 0 || ignoredSummary.allCount > 0
+                      ? 'bg-amber-500/10 border-amber-500/35 text-amber-600 dark:text-amber-400 hover:bg-amber-500/20'
+                      : 'bg-muted/30 border-border/60 text-muted-foreground hover:text-foreground hover:bg-muted/60'
+                  }`}
+                  title="Abrir lista e gerenciar lançamentos ignorados"
+                >
+                  <Layers className="w-3.5 h-3.5 shrink-0" />
+                  <span>Ignorados ({ignoredSummary.periodCount || ignoredSummary.allCount})</span>
+                </button>
+              )}
             </div>
           </div>
-          <CardDescription className="text-xs">Métricas de Faturamento, Despesas e Lucro Líquido. Clique no nome da linha na legenda para ativar ou desativar.</CardDescription>
-        </CardHeader>
-        <CardContent className="h-[360px] w-full pt-4">
-          <ResponsiveContainer width="100%" height={340}>
-            <LineChart data={dailyTrendData} margin={{ top: 15, right: 15, left: -15, bottom: 15 }}>
-              <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#27272a" />
-              <XAxis dataKey="date" axisLine={false} tickLine={false} tick={{ fontSize: 11, fill: '#71717a', fontWeight: 'bold' }} />
-              <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 11, fill: '#71717a', fontWeight: 'bold' }} tickFormatter={(val) => `R$ ${Math.round(val).toLocaleString('pt-BR')}`} />
-              <RechartsTooltip
-                cursor={{ stroke: '#27272a', strokeWidth: 1 }}
-                content={({ active, payload, label }) => {
-                  if (!active || !payload || !payload.length) return null;
-                  const data = payload[0].payload;
-                  const hasAtual = visibleLines.Faturamento || visibleLines.DespesasTotais || visibleLines.DespesasOperacionais || visibleLines.DespesasPessoais || visibleLines.LucroPatrimonio || visibleLines.LucroLiquido;
-                  const hasAnterior =
-                    (visibleLines.Faturamento && visibleLines.FaturamentoAnt) ||
-                    (visibleLines.DespesasTotais && visibleLines.DespesasTotaisAnt) ||
-                    (visibleLines.DespesasOperacionais && visibleLines.DespesasOperacionaisAnt) ||
-                    (visibleLines.DespesasPessoais && visibleLines.DespesasPessoaisAnt) ||
-                    (visibleLines.LucroPatrimonio && visibleLines.LucroPatrimonioAnt) ||
-                    (visibleLines.LucroLiquido && visibleLines.LucroLiquidoAnt);
 
-                  return (
-                    <div className="bg-zinc-950 border border-zinc-800/80 p-3.5 rounded-2xl shadow-xl space-y-2.5 min-w-[240px]">
-                      <p className="text-[11px] font-black text-zinc-100 tracking-wide uppercase">
-                        {chartDataResult.scaleLabel === 'Semanal' ? `Semana: ${label}` : `Dia: ${label}`}
-                      </p>
-                      {hasAtual && (
-                        <div className="space-y-1">
-                          <p className="text-[10px] font-black text-zinc-400 uppercase tracking-wide">Período Atual</p>
-                          <div className="pl-2 border-l border-zinc-800 space-y-1">
-                            {visibleLines.Faturamento && <p className="text-[10px] font-bold flex items-center justify-between gap-6"><span className="text-zinc-400">Faturamento:</span><span className="font-mono tabular-nums text-emerald-400 font-bold">{hideValues ? 'R$ •••••' : formatCurrency(data.Faturamento)}</span></p>}
-                            {visibleLines.DespesasTotais && <p className="text-[10px] font-bold flex items-center justify-between gap-6"><span className="text-zinc-400">Despesas Totais:</span><span className="font-mono tabular-nums text-rose-400 font-bold">{hideValues ? 'R$ •••••' : formatCurrency(data.DespesasTotais)}</span></p>}
-                            {visibleLines.DespesasOperacionais && <p className="text-[10px] font-bold flex items-center justify-between gap-6"><span className="text-zinc-400">Despesas Op.:</span><span className="font-mono tabular-nums text-amber-400 font-bold">{hideValues ? 'R$ •••••' : formatCurrency(data.DespesasOperacionais)}</span></p>}
-                            {visibleLines.DespesasPessoais && <p className="text-[10px] font-bold flex items-center justify-between gap-6"><span className="text-zinc-400">Despesas Pess.:</span><span className="font-mono tabular-nums text-purple-400 font-bold">{hideValues ? 'R$ •••••' : formatCurrency(data.DespesasPessoais)}</span></p>}
-                            {visibleLines.LucroPatrimonio && <p className="text-[10px] font-bold flex items-center justify-between gap-6"><span className="text-zinc-400">Lucro Líquido:</span><span className="font-mono tabular-nums text-cyan-400 font-bold">{hideValues ? 'R$ •••••' : formatCurrency(data.LucroPatrimonio)}</span></p>}
-                            {visibleLines.LucroLiquido && <p className="text-[10px] font-bold flex items-center justify-between gap-6"><span className="text-zinc-400">Lucro do Caixa:</span><span className="font-mono tabular-nums text-blue-400 font-bold">{hideValues ? 'R$ •••••' : formatCurrency(data.LucroLiquido)}</span></p>}
-                          </div>
-                        </div>
-                      )}
-                      {((data.FaturamentoIgnorado || 0) > 0 || (data.DespesasTotaisIgnoradas || 0) > 0) && (
-                        <div className="space-y-1 pt-1 border-t border-zinc-800/80">
-                          <p className="text-[10px] font-black text-amber-400 uppercase tracking-wide">
-                            Detalhe Ignorados (Acumulado · {data.ignoredCountCum || 0})
-                          </p>
-                          <div className="space-y-0.5 text-[10px] font-mono tabular-nums">
-                            <p className="flex items-center justify-between gap-4">
-                              <span className="font-sans text-zinc-400 font-semibold">Ganhos (Norm. / Ign. / Total):</span>
-                              <span className="text-emerald-300 font-bold">
-                                {formatCurrency(data.FaturamentoNormal)} / <span className="text-amber-400">+{formatCurrency(data.FaturamentoIgnorado)}</span> / {formatCurrency(data.FaturamentoTotal)}
-                              </span>
-                            </p>
-                            <p className="flex items-center justify-between gap-4">
-                              <span className="font-sans text-zinc-400 font-semibold">Gastos (Norm. / Ign. / Total):</span>
-                              <span className="text-rose-300 font-bold">
-                                {formatCurrency(data.DespesasTotaisNormal)} / <span className="text-amber-400">+{formatCurrency(data.DespesasTotaisIgnoradas)}</span> / {formatCurrency(data.DespesasTotaisTotal)}
-                              </span>
-                            </p>
-                            <p className="flex items-center justify-between gap-4">
-                              <span className="font-sans text-zinc-400 font-semibold">Lucro Total (c/ Ign.):</span>
-                              <span className="text-cyan-300 font-black">{formatCurrency(data.LucroPatrimonioTotal)}</span>
-                            </p>
-                          </div>
-                        </div>
-                      )}
-                      {hasAnterior && (
-                        <div className="space-y-1">
-                          <p className="text-[10px] font-black text-zinc-500 uppercase tracking-wide">Período Anterior</p>
-                          <div className="pl-2 border-l border-zinc-900 space-y-1">
-                            {visibleLines.Faturamento && visibleLines.FaturamentoAnt && <p className="text-[10px] font-bold flex items-center justify-between gap-6"><span className="text-zinc-500">Faturamento:</span><span className="font-mono text-emerald-500/60 font-bold">{hideValues ? 'R$ •••••' : formatCurrency(data.FaturamentoAnt)}</span></p>}
-                            {visibleLines.DespesasTotais && visibleLines.DespesasTotaisAnt && <p className="text-[10px] font-bold flex items-center justify-between gap-6"><span className="text-zinc-500">Despesas Totais:</span><span className="font-mono text-rose-500/60 font-bold">{hideValues ? 'R$ •••••' : formatCurrency(data.DespesasTotaisAnt)}</span></p>}
-                            {visibleLines.DespesasOperacionais && visibleLines.DespesasOperacionaisAnt && <p className="text-[10px] font-bold flex items-center justify-between gap-6"><span className="text-zinc-500">Despesas Op.:</span><span className="font-mono text-amber-500/60 font-bold">{hideValues ? 'R$ •••••' : formatCurrency(data.DespesasOperacionaisAnt)}</span></p>}
-                            {visibleLines.DespesasPessoais && visibleLines.DespesasPessoaisAnt && <p className="text-[10px] font-bold flex items-center justify-between gap-6"><span className="text-zinc-500">Despesas Pess.:</span><span className="font-mono text-purple-500/60 font-bold">{hideValues ? 'R$ •••••' : formatCurrency(data.DespesasPessoaisAnt)}</span></p>}
-                            {visibleLines.LucroPatrimonio && visibleLines.LucroPatrimonioAnt && <p className="text-[10px] font-bold flex items-center justify-between gap-6"><span className="text-zinc-500">Lucro Líquido:</span><span className="font-mono text-cyan-500/60 font-bold">{hideValues ? 'R$ •••••' : formatCurrency(data.LucroPatrimonioAnt)}</span></p>}
-                            {visibleLines.LucroLiquido && visibleLines.LucroLiquidoAnt && <p className="text-[10px] font-bold flex items-center justify-between gap-6"><span className="text-zinc-500">Lucro do Caixa:</span><span className="font-mono text-blue-500/60 font-bold">{hideValues ? 'R$ •••••' : formatCurrency(data.LucroLiquidoAnt)}</span></p>}
-                          </div>
-                        </div>
-                      )}
+          {/* Context Summary Strip */}
+          {lastDailyPoint && dailyViewMode === 'compare' ? (
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1 text-[11px]">
+              {(() => {
+                const currFat = showIgnoredInCharts ? lastDailyPoint.FaturamentoTotal : lastDailyPoint.FaturamentoNormal;
+                const currDesp = showIgnoredInCharts ? lastDailyPoint.DespesasTotaisTotal : lastDailyPoint.DespesasTotaisNormal;
+                const pastFat = showIgnoredInCharts ? lastDailyPoint.FaturamentoAntTotal : lastDailyPoint.FaturamentoAntNormal;
+                const pastDesp = showIgnoredInCharts ? lastDailyPoint.DespesasTotaisAntTotal : lastDailyPoint.DespesasTotaisAntNormal;
+                const currLuc = showIgnoredInCharts ? lastDailyPoint.LucroPatrimonioTotal : lastDailyPoint.LucroPatrimonioNormal;
+                const pastLuc = showIgnoredInCharts ? lastDailyPoint.LucroPatrimonioAntTotal : lastDailyPoint.LucroPatrimonioAntNormal;
+                return (
+                  <>
+                    <div className="flex flex-col gap-0.5 px-2.5 py-1.5 rounded-xl bg-muted/25 border border-border/50">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-bold text-foreground">
+                          Período Atual {showIgnoredInCharts && hasIgnoredCurrent ? '(c/ Ign.)' : ''}
+                        </span>
+                        <span className="font-mono tabular-nums text-[10px] font-black text-emerald-500">
+                          {formatDeltaPct(currFat, pastFat)} fat.
+                        </span>
+                      </div>
+                      <span className="font-mono tabular-nums font-extrabold text-foreground">
+                        {formatCurrency(currFat)} · -{formatCurrency(currDesp)}
+                      </span>
                     </div>
-                  );
-                }}
-              />
-              <Legend
-                iconType="circle"
-                onClick={onToggleVisibleLine}
-                formatter={formatLegendText}
-                align="center"
-                verticalAlign="bottom"
-                height={36}
-                wrapperStyle={{ fontSize: 11, fontWeight: '600', paddingTop: 8, cursor: 'pointer', display: 'flex', justifyContent: 'center', flexWrap: 'wrap' }}
-              />
-              <Line type="monotone" name="Faturamento" dataKey="Faturamento" stroke="#10b981" strokeWidth={2.5} dot={false} activeDot={{ r: 4 }} hide={!visibleLines.Faturamento} />
-              {showIgnoredInCharts && ignoredSummary.periodCount > 0 && (
-                <Line type="monotone" name="Faturamento (Base s/ Ign.)" dataKey="FaturamentoNormal" stroke="#34d399" strokeWidth={1.8} strokeDasharray="4 4" dot={false} hide={!visibleLines.Faturamento} />
+
+                    <div className="flex flex-col gap-0.5 px-2.5 py-1.5 rounded-xl bg-muted/20 border border-border/40">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-bold text-muted-foreground">
+                          Período Anterior {showIgnoredInCharts && hasIgnoredPast ? '(c/ Ign.)' : ''}
+                        </span>
+                        {showIgnoredInCharts && (hasIgnoredCurrent || hasIgnoredPast) && (
+                          <span className="text-[9.5px] font-bold text-amber-500 tabular-nums">
+                            {lastDailyPoint.ignoredCountCum || 0} / {lastDailyPoint.ignoredCountAntCum || 0} ign.
+                          </span>
+                        )}
+                      </div>
+                      <span className="font-mono tabular-nums font-extrabold text-muted-foreground">
+                        {formatCurrency(pastFat)} · -{formatCurrency(pastDesp)}
+                      </span>
+                    </div>
+
+                    <div
+                      className={`flex flex-col gap-0.5 px-2.5 py-1.5 rounded-xl border ${
+                        showIgnoredInCharts && hasAnyIgnoredInCompare
+                          ? 'bg-amber-500/10 border-amber-500/25'
+                          : 'bg-cyan-500/10 border-cyan-500/25'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-bold text-foreground">
+                          Lucro Atual vs Anterior
+                        </span>
+                        <span
+                          className={`font-mono tabular-nums text-[10px] font-black ${
+                            currLuc >= pastLuc ? 'text-emerald-500' : 'text-rose-500'
+                          }`}
+                        >
+                          {formatDeltaPct(currLuc, pastLuc)}
+                        </span>
+                      </div>
+                      <span className="font-mono tabular-nums font-extrabold text-cyan-600 dark:text-cyan-400">
+                        {formatCurrency(currLuc)} vs {formatCurrency(pastLuc)}
+                      </span>
+                    </div>
+                  </>
+                );
+              })()}
+            </div>
+          ) : (
+            hasIgnoredCurrent &&
+            lastDailyPoint && (
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1 text-[11px]">
+                <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-muted/25 border border-border/40">
+                  <span className="font-bold text-muted-foreground">Normal (Base)</span>
+                  <span className="font-mono tabular-nums font-extrabold text-foreground">
+                    {formatCurrency(lastDailyPoint.FaturamentoNormal)} · -{formatCurrency(lastDailyPoint.DespesasTotaisNormal)}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-amber-500/10 border border-amber-500/25">
+                  <span className="font-bold text-amber-600 dark:text-amber-400">
+                    Ignorado ({lastDailyPoint.ignoredCountCum || ignoredSummary.periodCount})
+                  </span>
+                  <span className="font-mono tabular-nums font-extrabold text-amber-600 dark:text-amber-400">
+                    +{formatCurrency(lastDailyPoint.FaturamentoIgnorado)} · -{formatCurrency(lastDailyPoint.DespesasTotaisIgnoradas)}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-emerald-500/10 border border-emerald-500/25">
+                  <span className="font-bold text-emerald-600 dark:text-emerald-400">Total (c/ Ign.)</span>
+                  <span className="font-mono tabular-nums font-extrabold text-emerald-600 dark:text-emerald-400">
+                    {formatCurrency(lastDailyPoint.FaturamentoTotal)} · -{formatCurrency(lastDailyPoint.DespesasTotaisTotal)}
+                  </span>
+                </div>
+              </div>
+            )
+          )}
+        </CardHeader>
+
+        <CardContent className="w-full pt-2 pb-4 space-y-2.5">
+          {dailyViewMode === 'ignored_only' && !hasIgnoredCurrent ? (
+            <div className="h-[290px] flex flex-col items-center justify-center gap-2.5 border border-dashed border-border/50 rounded-2xl bg-muted/10 px-4 text-center">
+              <EyeOff className="w-6 h-6 text-muted-foreground/60" />
+              <p className="text-xs font-semibold text-muted-foreground">
+                Nenhum lançamento marcado como ignorado no período selecionado.
+              </p>
+              {onOpenIgnoredModal && (
+                <button
+                  type="button"
+                  onClick={onOpenIgnoredModal}
+                  className="h-8 px-3 rounded-xl border border-border bg-card hover:bg-muted text-xs font-bold text-foreground cursor-pointer"
+                >
+                  Ver todos os ignorados ({ignoredSummary.allCount})
+                </button>
               )}
-              <Line type="monotone" name="Faturamento (Ant)" dataKey="FaturamentoAnt" legendType="none" stroke="#10b981" strokeWidth={2} opacity={0.3} strokeDasharray="5 5" dot={false} activeDot={{ r: 4 }} hide={!visibleLines.Faturamento || !visibleLines.FaturamentoAnt} />
-              <Line type="monotone" name="Despesas Totais" dataKey="DespesasTotais" stroke="#ef4444" strokeWidth={2.5} dot={false} activeDot={{ r: 4 }} hide={!visibleLines.DespesasTotais} />
-              {showIgnoredInCharts && ignoredSummary.periodCount > 0 && (
-                <Line type="monotone" name="Despesas (Base s/ Ign.)" dataKey="DespesasTotaisNormal" stroke="#fb7185" strokeWidth={1.8} strokeDasharray="4 4" dot={false} hide={!visibleLines.DespesasTotais} />
-              )}
-              <Line type="monotone" name="Despesas Totais (Ant)" dataKey="DespesasTotaisAnt" legendType="none" stroke="#ef4444" strokeWidth={2} opacity={0.3} strokeDasharray="5 5" dot={false} activeDot={{ r: 4 }} hide={!visibleLines.DespesasTotais || !visibleLines.DespesasTotaisAnt} />
-              <Line type="monotone" name="Despesas Operacionais" dataKey="DespesasOperacionais" stroke="#f59e0b" strokeWidth={2.5} dot={false} activeDot={{ r: 4 }} hide={!visibleLines.DespesasOperacionais} />
-              <Line type="monotone" name="Despesas Op. (Ant)" dataKey="DespesasOperacionaisAnt" legendType="none" stroke="#f59e0b" strokeWidth={2} opacity={0.3} strokeDasharray="5 5" dot={false} activeDot={{ r: 4 }} hide={!visibleLines.DespesasOperacionais || !visibleLines.DespesasOperacionaisAnt} />
-              <Line type="monotone" name="Despesas Pessoais" dataKey="DespesasPessoais" stroke="#a855f7" strokeWidth={2.5} dot={false} activeDot={{ r: 4 }} hide={!visibleLines.DespesasPessoais} />
-              <Line type="monotone" name="Despesas Pess. (Ant)" dataKey="DespesasPessoaisAnt" legendType="none" stroke="#a855f7" strokeWidth={2} opacity={0.3} strokeDasharray="5 5" dot={false} activeDot={{ r: 4 }} hide={!visibleLines.DespesasPessoais || !visibleLines.DespesasPessoaisAnt} />
-              <Line type="monotone" name="Lucro Líquido" dataKey="LucroPatrimonio" stroke="#06b6d4" strokeWidth={2.5} dot={false} activeDot={{ r: 4 }} hide={!visibleLines.LucroPatrimonio} />
-              <Line type="monotone" name="Lucro Líquido (Ant)" dataKey="LucroPatrimonioAnt" legendType="none" stroke="#06b6d4" strokeWidth={2} opacity={0.3} strokeDasharray="5 5" dot={false} activeDot={{ r: 4 }} hide={!visibleLines.LucroPatrimonio || !visibleLines.LucroPatrimonioAnt} />
-              <Line type="monotone" name="Lucro do Caixa" dataKey="LucroLiquido" stroke="#3b82f6" strokeWidth={2.5} dot={false} activeDot={{ r: 4 }} hide={!visibleLines.LucroLiquido} />
-              <Line type="monotone" name="Lucro do Caixa (Ant)" dataKey="LucroLiquidoAnt" legendType="none" stroke="#3b82f6" strokeWidth={2} opacity={0.3} strokeDasharray="5 5" dot={false} activeDot={{ r: 4 }} hide={!visibleLines.LucroLiquido || !visibleLines.LucroLiquidoAnt} />
-            </LineChart>
-          </ResponsiveContainer>
+            </div>
+          ) : (
+            <div className="h-[300px] w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                <LineChart data={dailyTrendData} margin={{ top: 12, right: 14, left: -14, bottom: 4 }}>
+                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#27272a" />
+                  <XAxis dataKey="date" axisLine={false} tickLine={false} tick={{ fontSize: 11, fill: '#71717a', fontWeight: 'bold' }} />
+                  <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 11, fill: '#71717a', fontWeight: 'bold' }} tickFormatter={(val) => `R$ ${Math.round(val).toLocaleString('pt-BR')}`} />
+                  <RechartsTooltip
+                    allowEscapeViewBox={{ x: false, y: false }}
+                    wrapperStyle={{ zIndex: 50, maxWidth: 'calc(100vw - 24px)', pointerEvents: 'none' }}
+                    cursor={{ stroke: '#27272a', strokeWidth: 1 }}
+                    content={({ active, payload, label }) => {
+                      if (!active || !payload || !payload.length) return null;
+                      const data = payload[0].payload;
+                      const showCompare = dailyViewMode === 'compare';
+                      const showIgnOnly = dailyViewMode === 'ignored_only';
+                      const dayHasIgn =
+                        (data.ignoredCountCum || 0) > 0 ||
+                        (data.FaturamentoIgnorado || 0) > 0 ||
+                        (data.DespesasTotaisIgnoradas || 0) > 0;
+                      const pastHasIgn =
+                        (data.ignoredCountAntCum || 0) > 0 ||
+                        (data.FaturamentoAntIgnorado || 0) > 0 ||
+                        (data.DespesasTotaisAntIgnoradas || 0) > 0;
+
+                      const currFatVal = showIgnoredInCharts ? data.FaturamentoTotal : data.FaturamentoNormal;
+                      const currDespVal = showIgnoredInCharts ? data.DespesasTotaisTotal : data.DespesasTotaisNormal;
+                      const currLucVal = showIgnoredInCharts ? data.LucroPatrimonioTotal : data.LucroPatrimonioNormal;
+                      const currOpVal = showIgnoredInCharts ? data.DespesasOperacionaisTotal : data.DespesasOperacionaisNormal;
+                      const currPerVal = showIgnoredInCharts ? data.DespesasPessoaisTotal : data.DespesasPessoaisNormal;
+                      const currCaixaVal = showIgnoredInCharts ? data.LucroLiquidoTotal : data.LucroLiquidoNormal;
+
+                      const pastFatVal = showIgnoredInCharts ? data.FaturamentoAntTotal : data.FaturamentoAntNormal;
+                      const pastDespVal = showIgnoredInCharts ? data.DespesasTotaisAntTotal : data.DespesasTotaisAntNormal;
+                      const pastLucVal = showIgnoredInCharts ? data.LucroPatrimonioAntTotal : data.LucroPatrimonioAntNormal;
+                      const pastOpVal = showIgnoredInCharts ? data.DespesasOperacionaisAntTotal : data.DespesasOperacionaisAntNormal;
+                      const pastPerVal = showIgnoredInCharts ? data.DespesasPessoaisAntTotal : data.DespesasPessoaisAntNormal;
+                      const pastCaixaVal = showIgnoredInCharts ? data.LucroLiquidoAntTotal : data.LucroLiquidoAntNormal;
+
+                      return (
+                        <div className="bg-zinc-950/95 backdrop-blur-md border border-zinc-800/90 p-3 rounded-2xl shadow-2xl space-y-2 w-[242px] sm:w-[282px] max-w-[calc(100vw-28px)] overflow-hidden">
+                          <div className="flex items-center justify-between gap-2 border-b border-zinc-800/80 pb-1.5">
+                            <p className="text-[11px] font-black text-zinc-100 tracking-wide uppercase truncate">
+                              {chartDataResult.scaleLabel === 'Semanal' ? `Semana: ${label}` : `Dia: ${label}`}
+                            </p>
+                            {dayHasIgn && (
+                              <span className="text-[10px] font-bold text-amber-400 tabular-nums shrink-0">
+                                {data.ignoredCountCum || 0} ign.
+                              </span>
+                            )}
+                          </div>
+
+                          {showIgnOnly ? (
+                            <div className="space-y-1.5 text-[10.5px]">
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="text-amber-400 font-bold">Ganhos Ignorados</span>
+                                <span className="font-mono tabular-nums font-black text-amber-300 shrink-0">
+                                  +{formatCurrency(data.FaturamentoIgnorado)}
+                                </span>
+                              </div>
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="text-orange-400 font-bold">Despesas Ignoradas</span>
+                                <span className="font-mono tabular-nums font-black text-orange-300 shrink-0">
+                                  -{formatCurrency(data.DespesasTotaisIgnoradas)}
+                                </span>
+                              </div>
+                              <div className="flex items-center justify-between gap-2 pt-1 border-t border-zinc-800/70">
+                                <span className="text-cyan-400 font-bold">Resultado Ignorado</span>
+                                <span className="font-mono tabular-nums font-black text-cyan-300 shrink-0">
+                                  {formatCurrency(data.LucroPatrimonioIgnorado)}
+                                </span>
+                              </div>
+                            </div>
+                          ) : (
+                            <>
+                              {/* Período Atual */}
+                              <div className="space-y-1.5 text-[10.5px]">
+                                <div className="flex items-center justify-between gap-2">
+                                  <p className="text-[9.5px] font-black text-zinc-400 uppercase tracking-wide">
+                                    Período Atual {showIgnoredInCharts && dayHasIgn ? '(Total c/ Ign.)' : '(Normal)'}
+                                  </p>
+                                </div>
+
+                                {visibleLines.Faturamento !== false && (
+                                  <div className="space-y-0.5">
+                                    <div className="flex items-baseline justify-between gap-2">
+                                      <span className="font-bold text-emerald-400">Faturamento</span>
+                                      <span className="font-mono tabular-nums font-black text-emerald-300 shrink-0">
+                                        {formatCurrency(currFatVal)}
+                                      </span>
+                                    </div>
+                                    {showIgnoredInCharts && dayHasIgn && (
+                                      <div className="flex flex-wrap items-center justify-between gap-x-2 pl-2 border-l-2 border-amber-500/45 text-[9.5px] font-mono tabular-nums">
+                                        <span className="text-zinc-400">Norm: <strong className="text-zinc-200">{formatCurrency(data.FaturamentoNormal)}</strong></span>
+                                        <span className="text-amber-400 font-bold">Ign: +{formatCurrency(data.FaturamentoIgnorado)}</span>
+                                      </div>
+                                    )}
+                                  </div>
+                                )}
+
+                                {visibleLines.DespesasTotais !== false && (
+                                  <div className="space-y-0.5">
+                                    <div className="flex items-baseline justify-between gap-2">
+                                      <span className="font-bold text-rose-400">Despesas Totais</span>
+                                      <span className="font-mono tabular-nums font-black text-rose-300 shrink-0">
+                                        {formatCurrency(currDespVal)}
+                                      </span>
+                                    </div>
+                                    {showIgnoredInCharts && dayHasIgn && (
+                                      <div className="flex flex-wrap items-center justify-between gap-x-2 pl-2 border-l-2 border-amber-500/45 text-[9.5px] font-mono tabular-nums">
+                                        <span className="text-zinc-400">Norm: <strong className="text-zinc-200">{formatCurrency(data.DespesasTotaisNormal)}</strong></span>
+                                        <span className="text-amber-400 font-bold">Ign: +{formatCurrency(data.DespesasTotaisIgnoradas)}</span>
+                                      </div>
+                                    )}
+                                  </div>
+                                )}
+
+                                {visibleLines.LucroPatrimonio !== false && (
+                                  <div className="space-y-0.5 pt-1 border-t border-zinc-800/70">
+                                    <div className="flex items-baseline justify-between gap-2">
+                                      <span className="font-bold text-cyan-400">Lucro Líquido</span>
+                                      <span className="font-mono tabular-nums font-black text-cyan-300 shrink-0">
+                                        {formatCurrency(currLucVal)}
+                                      </span>
+                                    </div>
+                                    {showIgnoredInCharts && dayHasIgn && (
+                                      <div className="flex flex-wrap items-center justify-between gap-x-2 pl-2 border-l-2 border-amber-500/45 text-[9.5px] font-mono tabular-nums">
+                                        <span className="text-zinc-400">Norm: <strong className="text-zinc-200">{formatCurrency(data.LucroPatrimonioNormal)}</strong></span>
+                                        <span className={`font-bold ${(data.LucroPatrimonioIgnorado || 0) >= 0 ? 'text-amber-400' : 'text-orange-400'}`}>
+                                          Ign: {(data.LucroPatrimonioIgnorado || 0) >= 0 ? '+' : ''}{formatCurrency(data.LucroPatrimonioIgnorado)}
+                                        </span>
+                                      </div>
+                                    )}
+                                  </div>
+                                )}
+
+                                {(visibleLines.DespesasOperacionais || visibleLines.DespesasPessoais || visibleLines.LucroLiquido) && (
+                                  <div className="pt-1 border-t border-zinc-800/60 space-y-0.5 text-[9.5px]">
+                                    {visibleLines.DespesasOperacionais && (
+                                      <p className="flex items-center justify-between gap-2">
+                                        <span className="text-zinc-400 truncate">Despesas Op.:</span>
+                                        <span className="font-mono tabular-nums text-amber-400 font-bold shrink-0">{formatCurrency(currOpVal)}</span>
+                                      </p>
+                                    )}
+                                    {visibleLines.DespesasPessoais && (
+                                      <p className="flex items-center justify-between gap-2">
+                                        <span className="text-zinc-400 truncate">Despesas Pess.:</span>
+                                        <span className="font-mono tabular-nums text-purple-400 font-bold shrink-0">{formatCurrency(currPerVal)}</span>
+                                      </p>
+                                    )}
+                                    {visibleLines.LucroLiquido && (
+                                      <p className="flex items-center justify-between gap-2">
+                                        <span className="text-zinc-400 truncate">Lucro do Caixa:</span>
+                                        <span className="font-mono tabular-nums text-blue-400 font-bold shrink-0">{formatCurrency(currCaixaVal)}</span>
+                                      </p>
+                                    )}
+                                  </div>
+                                )}
+                              </div>
+
+                              {/* Período Anterior (Somente no modo Comparar) */}
+                              {showCompare && showPastOverlay && (
+                                <div className="space-y-1.5 pt-1.5 border-t border-zinc-800/80 text-[10px]">
+                                  <div className="flex items-center justify-between gap-2">
+                                    <p className="text-[9.5px] font-black text-zinc-500 uppercase tracking-wide">
+                                      Período Anterior {showIgnoredInCharts && pastHasIgn ? '(c/ Ign.)' : '(Base)'}
+                                    </p>
+                                    {showIgnoredInCharts && pastHasIgn && (
+                                      <span className="text-[9.5px] font-bold text-amber-400/90 tabular-nums">
+                                        {data.ignoredCountAntCum} ign.
+                                      </span>
+                                    )}
+                                  </div>
+
+                                  <div className="pl-2 border-l border-zinc-800 space-y-1">
+                                    {visibleLines.Faturamento !== false && (
+                                      <div>
+                                        <p className="font-bold flex items-center justify-between gap-2">
+                                          <span className="text-zinc-400 truncate">Faturamento:</span>
+                                          <span className="font-mono tabular-nums text-emerald-400/80 font-bold shrink-0">
+                                            {formatCurrency(pastFatVal)} ({formatDeltaPct(currFatVal, pastFatVal)})
+                                          </span>
+                                        </p>
+                                        {showIgnoredInCharts && pastHasIgn && (
+                                          <p className="text-[9px] font-mono tabular-nums text-zinc-500">
+                                            Norm: {formatCurrency(data.FaturamentoAntNormal)} · Ign: +{formatCurrency(data.FaturamentoAntIgnorado)}
+                                          </p>
+                                        )}
+                                      </div>
+                                    )}
+
+                                    {visibleLines.DespesasTotais !== false && (
+                                      <div>
+                                        <p className="font-bold flex items-center justify-between gap-2">
+                                          <span className="text-zinc-400 truncate">Despesas Totais:</span>
+                                          <span className="font-mono tabular-nums text-rose-400/80 font-bold shrink-0">
+                                            {formatCurrency(pastDespVal)} ({formatDeltaPct(currDespVal, pastDespVal)})
+                                          </span>
+                                        </p>
+                                        {showIgnoredInCharts && pastHasIgn && (
+                                          <p className="text-[9px] font-mono tabular-nums text-zinc-500">
+                                            Norm: {formatCurrency(data.DespesasTotaisAntNormal)} · Ign: +{formatCurrency(data.DespesasTotaisAntIgnoradas)}
+                                          </p>
+                                        )}
+                                      </div>
+                                    )}
+
+                                    {visibleLines.LucroPatrimonio !== false && (
+                                      <div>
+                                        <p className="font-bold flex items-center justify-between gap-2">
+                                          <span className="text-zinc-400 truncate">Lucro Líquido:</span>
+                                          <span className="font-mono tabular-nums text-cyan-400/80 font-bold shrink-0">
+                                            {formatCurrency(pastLucVal)} ({formatDeltaPct(currLucVal, pastLucVal)})
+                                          </span>
+                                        </p>
+                                        {showIgnoredInCharts && pastHasIgn && (
+                                          <p className="text-[9px] font-mono tabular-nums text-zinc-500">
+                                            Norm: {formatCurrency(data.LucroPatrimonioAntNormal)} · Ign: {data.LucroPatrimonioAntIgnorado >= 0 ? '+' : ''}{formatCurrency(data.LucroPatrimonioAntIgnorado)}
+                                          </p>
+                                        )}
+                                      </div>
+                                    )}
+
+                                    {visibleLines.DespesasOperacionais && (
+                                      <p className="font-bold flex items-center justify-between gap-2">
+                                        <span className="text-zinc-500 truncate">Despesas Op.:</span>
+                                        <span className="font-mono tabular-nums text-amber-500/80 font-bold shrink-0">{formatCurrency(pastOpVal)}</span>
+                                      </p>
+                                    )}
+                                    {visibleLines.DespesasPessoais && (
+                                      <p className="font-bold flex items-center justify-between gap-2">
+                                        <span className="text-zinc-500 truncate">Despesas Pess.:</span>
+                                        <span className="font-mono tabular-nums text-purple-500/80 font-bold shrink-0">{formatCurrency(pastPerVal)}</span>
+                                      </p>
+                                    )}
+                                    {visibleLines.LucroLiquido && (
+                                      <p className="font-bold flex items-center justify-between gap-2">
+                                        <span className="text-zinc-500 truncate">Lucro do Caixa:</span>
+                                        <span className="font-mono tabular-nums text-blue-500/80 font-bold shrink-0">{formatCurrency(pastCaixaVal)}</span>
+                                      </p>
+                                    )}
+                                  </div>
+                                </div>
+                              )}
+                            </>
+                          )}
+                        </div>
+                      );
+                    }}
+                  />
+
+                  {dailyViewMode === 'ignored_only' ? (
+                    <>
+                      <Line type="monotone" name="Ganhos Ignorados" dataKey="FaturamentoIgnorado" stroke="#f59e0b" strokeWidth={2.5} dot={false} activeDot={{ r: 5 }} hide={visibleLines.FaturamentoIgnorado === false} />
+                      <Line type="monotone" name="Despesas Ignoradas" dataKey="DespesasTotaisIgnoradas" stroke="#fb923c" strokeWidth={2.5} dot={false} activeDot={{ r: 5 }} hide={visibleLines.DespesasTotaisIgnoradas === false} />
+                      <Line type="monotone" name="Resultado Ignorado" dataKey="LucroPatrimonioIgnorado" stroke="#06b6d4" strokeWidth={2.5} dot={false} activeDot={{ r: 5 }} hide={visibleLines.LucroPatrimonioIgnorado === false} />
+                    </>
+                  ) : dailyViewMode === 'compare' ? (
+                    <>
+                      {/* Atual: Total se showIgnoredInCharts ativo, senão Normal */}
+                      <Line type="monotone" name="Faturamento" dataKey={showIgnoredInCharts ? 'FaturamentoTotal' : 'FaturamentoNormal'} stroke="#10b981" strokeWidth={2.5} dot={false} activeDot={{ r: 5 }} hide={visibleLines.Faturamento === false} />
+                      <Line type="monotone" name="Faturamento (Ant)" dataKey={showIgnoredInCharts ? 'FaturamentoAntTotal' : 'FaturamentoAntNormal'} stroke="#10b981" strokeWidth={2} opacity={0.4} strokeDasharray="5 5" dot={false} activeDot={{ r: 4 }} hide={visibleLines.Faturamento === false || !showPastOverlay} />
+
+                      <Line type="monotone" name="Despesas Totais" dataKey={showIgnoredInCharts ? 'DespesasTotaisTotal' : 'DespesasTotaisNormal'} stroke="#ef4444" strokeWidth={2.5} dot={false} activeDot={{ r: 5 }} hide={visibleLines.DespesasTotais === false} />
+                      <Line type="monotone" name="Despesas Totais (Ant)" dataKey={showIgnoredInCharts ? 'DespesasTotaisAntTotal' : 'DespesasTotaisAntNormal'} stroke="#ef4444" strokeWidth={2} opacity={0.4} strokeDasharray="5 5" dot={false} activeDot={{ r: 4 }} hide={visibleLines.DespesasTotais === false || !showPastOverlay} />
+
+                      <Line type="monotone" name="Lucro Líquido" dataKey={showIgnoredInCharts ? 'LucroPatrimonioTotal' : 'LucroPatrimonioNormal'} stroke="#06b6d4" strokeWidth={2.5} dot={false} activeDot={{ r: 5 }} hide={visibleLines.LucroPatrimonio === false} />
+                      <Line type="monotone" name="Lucro Líquido (Ant)" dataKey={showIgnoredInCharts ? 'LucroPatrimonioAntTotal' : 'LucroPatrimonioAntNormal'} stroke="#06b6d4" strokeWidth={2} opacity={0.4} strokeDasharray="5 5" dot={false} activeDot={{ r: 4 }} hide={visibleLines.LucroPatrimonio === false || !showPastOverlay} />
+
+                      <Line type="monotone" name="Despesas Op." dataKey={showIgnoredInCharts ? 'DespesasOperacionaisTotal' : 'DespesasOperacionaisNormal'} stroke="#f59e0b" strokeWidth={2.2} dot={false} activeDot={{ r: 4 }} hide={!visibleLines.DespesasOperacionais} />
+                      <Line type="monotone" name="Despesas Op. (Ant)" dataKey={showIgnoredInCharts ? 'DespesasOperacionaisAntTotal' : 'DespesasOperacionaisAntNormal'} stroke="#f59e0b" strokeWidth={1.8} opacity={0.4} strokeDasharray="5 5" dot={false} hide={!visibleLines.DespesasOperacionais || !showPastOverlay} />
+
+                      <Line type="monotone" name="Despesas Pess." dataKey={showIgnoredInCharts ? 'DespesasPessoaisTotal' : 'DespesasPessoaisNormal'} stroke="#a855f7" strokeWidth={2.2} dot={false} activeDot={{ r: 4 }} hide={!visibleLines.DespesasPessoais} />
+                      <Line type="monotone" name="Despesas Pess. (Ant)" dataKey={showIgnoredInCharts ? 'DespesasPessoaisAntTotal' : 'DespesasPessoaisAntNormal'} stroke="#a855f7" strokeWidth={1.8} opacity={0.4} strokeDasharray="5 5" dot={false} hide={!visibleLines.DespesasPessoais || !showPastOverlay} />
+
+                      <Line type="monotone" name="Lucro do Caixa" dataKey={showIgnoredInCharts ? 'LucroLiquidoTotal' : 'LucroLiquidoNormal'} stroke="#3b82f6" strokeWidth={2.2} dot={false} activeDot={{ r: 4 }} hide={!visibleLines.LucroLiquido} />
+                      <Line type="monotone" name="Lucro do Caixa (Ant)" dataKey={showIgnoredInCharts ? 'LucroLiquidoAntTotal' : 'LucroLiquidoAntNormal'} stroke="#3b82f6" strokeWidth={1.8} opacity={0.4} strokeDasharray="5 5" dot={false} hide={!visibleLines.LucroLiquido || !showPastOverlay} />
+                    </>
+                  ) : (
+                    <>
+                      {/* Modo Padrão: se showIgnoredInCharts ativo -> Total na linha principal e Ignorado na linha traçada */}
+                      <Line type="monotone" name="Faturamento" dataKey={showIgnoredInCharts ? 'FaturamentoTotal' : 'FaturamentoNormal'} stroke="#10b981" strokeWidth={2.5} dot={false} activeDot={{ r: 5 }} hide={visibleLines.Faturamento === false} />
+                      {showIgnoredInCharts && hasIgnoredCurrent && (
+                        <Line type="monotone" name="Fat. Ignorado" dataKey="FaturamentoIgnorado" stroke="#34d399" strokeWidth={2} strokeDasharray="5 4" dot={false} activeDot={{ r: 4 }} hide={visibleLines.FaturamentoIgnorado === false} />
+                      )}
+
+                      <Line type="monotone" name="Despesas Totais" dataKey={showIgnoredInCharts ? 'DespesasTotaisTotal' : 'DespesasTotaisNormal'} stroke="#ef4444" strokeWidth={2.5} dot={false} activeDot={{ r: 5 }} hide={visibleLines.DespesasTotais === false} />
+                      {showIgnoredInCharts && hasIgnoredCurrent && (
+                        <Line type="monotone" name="Desp. Ignoradas" dataKey="DespesasTotaisIgnoradas" stroke="#fb923c" strokeWidth={2} strokeDasharray="5 4" dot={false} activeDot={{ r: 4 }} hide={visibleLines.DespesasTotaisIgnoradas === false} />
+                      )}
+
+                      <Line type="monotone" name="Lucro Líquido" dataKey={showIgnoredInCharts ? 'LucroPatrimonioTotal' : 'LucroPatrimonioNormal'} stroke="#06b6d4" strokeWidth={2.5} dot={false} activeDot={{ r: 5 }} hide={visibleLines.LucroPatrimonio === false} />
+                      {showIgnoredInCharts && hasIgnoredCurrent && (
+                        <Line type="monotone" name="Lucro Ignorado" dataKey="LucroPatrimonioIgnorado" stroke="#38bdf8" strokeWidth={2} strokeDasharray="5 4" dot={false} activeDot={{ r: 4 }} hide={visibleLines.LucroPatrimonioIgnorado === false} />
+                      )}
+
+                      <Line type="monotone" name="Despesas Operacionais" dataKey={showIgnoredInCharts ? 'DespesasOperacionaisTotal' : 'DespesasOperacionaisNormal'} stroke="#f59e0b" strokeWidth={2.2} dot={false} activeDot={{ r: 4 }} hide={!visibleLines.DespesasOperacionais} />
+                      <Line type="monotone" name="Despesas Pessoais" dataKey={showIgnoredInCharts ? 'DespesasPessoaisTotal' : 'DespesasPessoaisNormal'} stroke="#a855f7" strokeWidth={2.2} dot={false} activeDot={{ r: 4 }} hide={!visibleLines.DespesasPessoais} />
+                      <Line type="monotone" name="Lucro do Caixa" dataKey={showIgnoredInCharts ? 'LucroLiquidoTotal' : 'LucroLiquidoNormal'} stroke="#3b82f6" strokeWidth={2.2} dot={false} activeDot={{ r: 4 }} hide={!visibleLines.LucroLiquido} />
+                    </>
+                  )}
+                </LineChart>
+              </ResponsiveContainer>
+            </div>
+          )}
+
+          {/* Interactive Clickable Legend */}
+          <div className="flex flex-wrap items-center justify-center gap-1.5 pt-2 border-t border-border/35">
+            {dailyLegendItems.map((item) => {
+              const isActive =
+                item.key === 'DespesasOperacionais' || item.key === 'DespesasPessoais' || item.key === 'LucroLiquido'
+                  ? Boolean(visibleLines[item.key])
+                  : visibleLines[item.key] !== false;
+              return (
+                <button
+                  key={item.key}
+                  type="button"
+                  onClick={() => onToggleVisibleLine({ dataKey: item.key })}
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-bold transition-all cursor-pointer select-none whitespace-nowrap ${
+                    isActive
+                      ? 'bg-muted/35 border-border/70 text-foreground hover:bg-muted/70'
+                      : 'bg-transparent border-border/30 text-muted-foreground opacity-45 line-through hover:opacity-75'
+                  }`}
+                  title={isActive ? `Clique para desativar ${item.label}` : `Clique para ativar ${item.label}`}
+                >
+                  {item.dashed ? (
+                    <span
+                      className="w-3.5 h-0 border-t-2 border-dashed shrink-0"
+                      style={{ borderColor: item.color }}
+                    />
+                  ) : (
+                    <span
+                      className="w-2.5 h-2.5 rounded-full shrink-0"
+                      style={{ backgroundColor: item.color }}
+                    />
+                  )}
+                  <span>{item.label}</span>
+                </button>
+              );
+            })}
+          </div>
         </CardContent>
       </Card>
 
@@ -630,21 +1271,23 @@ export function DashboardAnalyticsChartsSection({
                     <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fontSize: 10, fill: '#71717a', fontWeight: 'bold' }} />
                     <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 10, fill: '#71717a', fontWeight: 'bold' }} tickFormatter={(val) => `${val}%`} domain={['auto', 'auto']} />
                     <RechartsTooltip
+                      allowEscapeViewBox={{ x: false, y: false }}
+                      wrapperStyle={{ zIndex: 50, maxWidth: 'calc(100vw - 24px)', pointerEvents: 'none' }}
                       cursor={{ stroke: '#27272a', strokeWidth: 1 }}
                       content={({ active, payload, label }) => {
                         if (!active || !payload || !payload.length) return null;
                         const data = payload[0].payload;
                         return (
-                          <div className="bg-zinc-950 border border-zinc-800/80 p-3.5 rounded-2xl shadow-xl space-y-2 min-w-[210px]">
-                            <p className="text-[11px] font-black text-zinc-100 tracking-wide uppercase">{label}</p>
+                          <div className="bg-zinc-950/95 backdrop-blur-md border border-zinc-800/80 p-3 rounded-2xl shadow-xl space-y-2 w-[225px] max-w-[calc(100vw-28px)]">
+                            <p className="text-[11px] font-black text-zinc-100 tracking-wide uppercase truncate">{label}</p>
                             <div className="space-y-1.5">
-                              <p className="text-[10px] font-bold flex items-center justify-between gap-6"><span className="text-zinc-400">Faturamento:</span><span className="font-mono text-zinc-100">{hideValues ? 'R$ •••••' : formatCurrency(data.income)}</span></p>
-                              <p className="text-[10px] font-bold flex items-center justify-between gap-6"><span className="text-zinc-400">Gasto Pessoal:</span><span className="font-mono text-zinc-100">{hideValues ? 'R$ •••••' : formatCurrency(data.personalExp)}</span></p>
-                              <p className="text-[10px] font-bold flex items-center justify-between gap-6"><span className="text-zinc-400">Gasto Operacional:</span><span className="font-mono text-zinc-100">{hideValues ? 'R$ •••••' : formatCurrency(data.opExpPuro)}</span></p>
-                              <div className="border-t border-zinc-800/80 my-2" />
-                              <p className="text-[10px] font-bold flex items-center justify-between gap-6"><span className="text-sky-400">M. Operacional:</span><span className="font-mono text-sky-300 font-extrabold">{data.opMargin.toFixed(1)}%</span></p>
-                              <p className="text-[10px] font-bold flex items-center justify-between gap-6"><span className="text-amber-400">M. Pessoal:</span><span className="font-mono text-amber-300 font-extrabold">{data.perMargin.toFixed(1)}%</span></p>
-                              <p className="text-[10px] font-black flex items-center justify-between gap-6 bg-emerald-500/10 p-1.5 rounded-lg border border-emerald-500/20"><span className="text-emerald-400 font-extrabold">★ M. Líquida:</span><span className="font-mono text-emerald-300 font-black text-xs">{data.totalMargin.toFixed(1)}%</span></p>
+                              <p className="text-[10px] font-bold flex items-center justify-between gap-2"><span className="text-zinc-400">Faturamento:</span><span className="font-mono text-zinc-100 shrink-0">{hideValues ? 'R$ •••••' : formatCurrency(data.income)}</span></p>
+                              <p className="text-[10px] font-bold flex items-center justify-between gap-2"><span className="text-zinc-400">Gasto Pessoal:</span><span className="font-mono text-zinc-100 shrink-0">{hideValues ? 'R$ •••••' : formatCurrency(data.personalExp)}</span></p>
+                              <p className="text-[10px] font-bold flex items-center justify-between gap-2"><span className="text-zinc-400">Gasto Operacional:</span><span className="font-mono text-zinc-100 shrink-0">{hideValues ? 'R$ •••••' : formatCurrency(data.opExpPuro)}</span></p>
+                              <div className="border-t border-zinc-800/80 my-1.5" />
+                              <p className="text-[10px] font-bold flex items-center justify-between gap-2"><span className="text-sky-400">M. Operacional:</span><span className="font-mono text-sky-300 font-extrabold shrink-0">{data.opMargin.toFixed(1)}%</span></p>
+                              <p className="text-[10px] font-bold flex items-center justify-between gap-2"><span className="text-amber-400">M. Pessoal:</span><span className="font-mono text-amber-300 font-extrabold shrink-0">{data.perMargin.toFixed(1)}%</span></p>
+                              <p className="text-[10px] font-black flex items-center justify-between gap-2 bg-emerald-500/10 p-1.5 rounded-lg border border-emerald-500/20"><span className="text-emerald-400 font-extrabold">★ M. Líquida:</span><span className="font-mono text-emerald-300 font-black text-xs shrink-0">{data.totalMargin.toFixed(1)}%</span></p>
                             </div>
                           </div>
                         );
@@ -861,49 +1504,53 @@ export function DashboardChartsGrid(
               <XAxis dataKey="date" axisLine={false} tickLine={false} tick={{ fontSize: 11, fill: '#71717a', fontWeight: 'bold' }} />
               <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 11, fill: '#71717a', fontWeight: 'bold' }} tickFormatter={(val) => `R$ ${Math.round(val).toLocaleString('pt-BR')}`} />
               <RechartsTooltip
+                allowEscapeViewBox={{ x: false, y: false }}
+                wrapperStyle={{ zIndex: 50, maxWidth: 'calc(100vw - 24px)', pointerEvents: 'none' }}
                 cursor={{ fill: 'rgba(255, 255, 255, 0.04)' }}
                 content={({ active, payload, label }) => {
                   if (!active || !payload || !payload.length) return null;
                   const d = payload[0].payload;
                   const hasIgn = (d.incomeIgnored || 0) > 0 || (d.expenseIgnored || 0) > 0 || (d.ignoredCount || 0) > 0;
                   return (
-                    <div className="bg-zinc-950 border border-zinc-800/90 p-3.5 rounded-2xl shadow-2xl space-y-2 min-w-[230px]">
-                      <div className="flex items-center justify-between gap-3 border-b border-zinc-800/80 pb-1">
-                        <p className="text-xs font-black text-zinc-100">{label}</p>
+                    <div className="bg-zinc-950/95 backdrop-blur-md border border-zinc-800/90 p-3 rounded-2xl shadow-2xl space-y-2 w-[238px] sm:w-[270px] max-w-[calc(100vw-28px)] overflow-hidden">
+                      <div className="flex items-center justify-between gap-2 border-b border-zinc-800/80 pb-1">
+                        <p className="text-xs font-black text-zinc-100 truncate">{label}</p>
                         {hasIgn && (
-                          <span className="text-[10px] font-bold text-amber-400">{d.ignoredCount} ignorado(s)</span>
+                          <span className="text-[10px] font-bold text-amber-400 shrink-0">{d.ignoredCount} ign.</span>
                         )}
                       </div>
                       {!hasIgn ? (
                         <div className="space-y-1 text-[11px] font-mono tabular-nums">
-                          <div className="flex justify-between gap-4">
+                          <div className="flex justify-between gap-2">
                             <span className="font-sans text-emerald-400 font-bold">Ganhos Brutos</span>
-                            <span className="text-zinc-100 font-black">{formatCurrency(d.incomeTotal)}</span>
+                            <span className="text-zinc-100 font-black shrink-0">{formatCurrency(d.incomeTotal)}</span>
                           </div>
-                          <div className="flex justify-between gap-4">
+                          <div className="flex justify-between gap-2">
                             <span className="font-sans text-rose-400 font-bold">Despesas Totais</span>
-                            <span className="text-zinc-100 font-black">{formatCurrency(d.expenseTotal)}</span>
+                            <span className="text-zinc-100 font-black shrink-0">{formatCurrency(d.expenseTotal)}</span>
                           </div>
                         </div>
                       ) : (
-                        <div className="space-y-1.5 text-[10.5px] font-mono tabular-nums">
-                          <div className="grid grid-cols-4 gap-2 text-[9px] font-sans font-extrabold uppercase text-zinc-500">
-                            <span>Tipo</span>
-                            <span className="text-right">Normal</span>
-                            <span className="text-right text-amber-400">Ign.</span>
-                            <span className="text-right text-zinc-200">Total</span>
+                        <div className="space-y-2 text-[10.5px]">
+                          <div className="space-y-0.5">
+                            <div className="flex items-baseline justify-between gap-2">
+                              <span className="font-bold text-emerald-400">Ganhos (Total)</span>
+                              <span className="font-mono tabular-nums font-black text-emerald-300 shrink-0">{formatCurrency(d.incomeTotal)}</span>
+                            </div>
+                            <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 pl-2 border-l-2 border-amber-500/45 text-[9.5px] font-mono tabular-nums">
+                              <span className="text-zinc-400">Norm: <strong className="text-zinc-200">{formatCurrency(d.incomeNormal)}</strong></span>
+                              <span className="text-amber-400 font-bold">Ign: +{formatCurrency(d.incomeIgnored)}</span>
+                            </div>
                           </div>
-                          <div className="grid grid-cols-4 gap-2 items-center">
-                            <span className="font-sans font-bold text-emerald-400">Ganhos</span>
-                            <span className="text-right text-zinc-300">{formatCurrency(d.incomeNormal)}</span>
-                            <span className="text-right text-amber-400 font-bold">+{formatCurrency(d.incomeIgnored)}</span>
-                            <span className="text-right text-emerald-300 font-black">{formatCurrency(d.incomeTotal)}</span>
-                          </div>
-                          <div className="grid grid-cols-4 gap-2 items-center">
-                            <span className="font-sans font-bold text-rose-400">Despesas</span>
-                            <span className="text-right text-zinc-300">{formatCurrency(d.expenseNormal)}</span>
-                            <span className="text-right text-amber-400 font-bold">+{formatCurrency(d.expenseIgnored)}</span>
-                            <span className="text-right text-rose-300 font-black">{formatCurrency(d.expenseTotal)}</span>
+                          <div className="space-y-0.5">
+                            <div className="flex items-baseline justify-between gap-2">
+                              <span className="font-bold text-rose-400">Despesas (Total)</span>
+                              <span className="font-mono tabular-nums font-black text-rose-300 shrink-0">{formatCurrency(d.expenseTotal)}</span>
+                            </div>
+                            <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 pl-2 border-l-2 border-amber-500/45 text-[9.5px] font-mono tabular-nums">
+                              <span className="text-zinc-400">Norm: <strong className="text-zinc-200">{formatCurrency(d.expenseNormal)}</strong></span>
+                              <span className="text-amber-400 font-bold">Ign: +{formatCurrency(d.expenseIgnored)}</span>
+                            </div>
                           </div>
                         </div>
                       )}
@@ -1165,20 +1812,22 @@ export function DashboardChartsGrid(
                       {incomeData.map((entry, index) => <Cell key={`cell-${index}`} fill={entry.color} strokeWidth={0} />)}
                     </Pie>
                     <RechartsTooltip
+                      allowEscapeViewBox={{ x: false, y: false }}
+                      wrapperStyle={{ zIndex: 50, maxWidth: 'calc(100vw - 24px)', pointerEvents: 'none' }}
                       content={({ active, payload }) => {
                         if (!active || !payload || !payload.length) return null;
                         const entry = payload[0].payload;
                         const hasIgn = (entry.ignoredValue || 0) > 0;
                         return (
-                          <div className="bg-zinc-950 border border-zinc-800 p-2.5 rounded-xl shadow-xl text-[11px] space-y-1 min-w-[180px]">
-                            <p className="font-black text-zinc-100">{entry.name}</p>
+                          <div className="bg-zinc-950/95 backdrop-blur-md border border-zinc-800 p-2.5 rounded-xl shadow-xl text-[11px] space-y-1 w-[205px] max-w-[calc(100vw-28px)] overflow-hidden">
+                            <p className="font-black text-zinc-100 truncate">{entry.name}</p>
                             {!hasIgn ? (
                               <p className="font-mono tabular-nums text-emerald-400 font-bold">{formatCurrency(entry.value)}</p>
                             ) : (
                               <div className="space-y-0.5 font-mono tabular-nums text-[10px]">
-                                <div className="flex justify-between gap-3"><span className="text-zinc-400 font-sans">Normal:</span><span className="text-zinc-200">{formatCurrency(entry.normalValue)}</span></div>
-                                <div className="flex justify-between gap-3"><span className="text-amber-400 font-sans">Ignorado:</span><span className="text-amber-400 font-bold">+{formatCurrency(entry.ignoredValue)}</span></div>
-                                <div className="flex justify-between gap-3 border-t border-zinc-800 pt-0.5"><span className="text-emerald-400 font-sans font-bold">Total:</span><span className="text-emerald-300 font-black">{formatCurrency(entry.totalValue)}</span></div>
+                                <div className="flex justify-between gap-2"><span className="text-zinc-400 font-sans">Normal:</span><span className="text-zinc-200 shrink-0">{formatCurrency(entry.normalValue)}</span></div>
+                                <div className="flex justify-between gap-2"><span className="text-amber-400 font-sans">Ignorado:</span><span className="text-amber-400 font-bold shrink-0">+{formatCurrency(entry.ignoredValue)}</span></div>
+                                <div className="flex justify-between gap-2 border-t border-zinc-800 pt-0.5"><span className="text-emerald-400 font-sans font-bold">Total:</span><span className="text-emerald-300 font-black shrink-0">{formatCurrency(entry.totalValue)}</span></div>
                               </div>
                             )}
                           </div>
@@ -1271,20 +1920,22 @@ export function DashboardChartsGrid(
                       {expensesData.map((entry, index) => <Cell key={`cell-${index}`} fill={entry.color} strokeWidth={0} />)}
                     </Pie>
                     <RechartsTooltip
+                      allowEscapeViewBox={{ x: false, y: false }}
+                      wrapperStyle={{ zIndex: 50, maxWidth: 'calc(100vw - 24px)', pointerEvents: 'none' }}
                       content={({ active, payload }) => {
                         if (!active || !payload || !payload.length) return null;
                         const entry = payload[0].payload;
                         const hasIgn = (entry.ignoredValue || 0) > 0;
                         return (
-                          <div className="bg-zinc-950 border border-zinc-800 p-2.5 rounded-xl shadow-xl text-[11px] space-y-1 min-w-[180px]">
-                            <p className="font-black text-zinc-100">{entry.name}</p>
+                          <div className="bg-zinc-950/95 backdrop-blur-md border border-zinc-800 p-2.5 rounded-xl shadow-xl text-[11px] space-y-1 w-[205px] max-w-[calc(100vw-28px)] overflow-hidden">
+                            <p className="font-black text-zinc-100 truncate">{entry.name}</p>
                             {!hasIgn ? (
                               <p className="font-mono tabular-nums text-rose-400 font-bold">{formatCurrency(entry.value)}</p>
                             ) : (
                               <div className="space-y-0.5 font-mono tabular-nums text-[10px]">
-                                <div className="flex justify-between gap-3"><span className="text-zinc-400 font-sans">Normal:</span><span className="text-zinc-200">{formatCurrency(entry.normalValue)}</span></div>
-                                <div className="flex justify-between gap-3"><span className="text-amber-400 font-sans">Ignorado:</span><span className="text-amber-400 font-bold">+{formatCurrency(entry.ignoredValue)}</span></div>
-                                <div className="flex justify-between gap-3 border-t border-zinc-800 pt-0.5"><span className="text-rose-400 font-sans font-bold">Total:</span><span className="text-rose-300 font-black">{formatCurrency(entry.totalValue)}</span></div>
+                                <div className="flex justify-between gap-2"><span className="text-zinc-400 font-sans">Normal:</span><span className="text-zinc-200 shrink-0">{formatCurrency(entry.normalValue)}</span></div>
+                                <div className="flex justify-between gap-2"><span className="text-amber-400 font-sans">Ignorado:</span><span className="text-amber-400 font-bold shrink-0">+{formatCurrency(entry.ignoredValue)}</span></div>
+                                <div className="flex justify-between gap-2 border-t border-zinc-800 pt-0.5"><span className="text-rose-400 font-sans font-bold">Total:</span><span className="text-rose-300 font-black shrink-0">{formatCurrency(entry.totalValue)}</span></div>
                               </div>
                             )}
                           </div>

@@ -6,6 +6,8 @@ import {
   Check,
   CheckCircle2,
   CheckSquare,
+  Eye,
+  EyeOff,
   Layers,
   Loader2,
   PiggyBank,
@@ -68,6 +70,21 @@ export interface HistoryModalsProps {
   selectAllFiltered: () => void;
   handleBatchDelete: () => void;
   formatCurrency: (val: any) => string;
+  showIgnoredModal: boolean;
+  setShowIgnoredModal: (v: boolean) => void;
+  ignoredSummary: {
+    allItems: Transaction[];
+    periodItems: Transaction[];
+    allIncomeItems: Transaction[];
+    allExpenseItems: Transaction[];
+    allCount: number;
+    periodCount: number;
+    allIncomeTotal: number;
+    allExpenseTotal: number;
+  };
+  hideIgnored: boolean;
+  setHideIgnored: React.Dispatch<React.SetStateAction<boolean>>;
+  onToggleIgnoreInCharts: (t: Transaction) => void | Promise<void>;
 }
 
 export function HistoryModals({
@@ -104,7 +121,20 @@ export function HistoryModals({
   selectAllFiltered,
   handleBatchDelete,
   formatCurrency,
+  showIgnoredModal,
+  setShowIgnoredModal,
+  ignoredSummary,
+  hideIgnored,
+  setHideIgnored,
+  onToggleIgnoreInCharts,
 }: HistoryModalsProps) {
+  const periodIgnoredKeySet = React.useMemo(() => {
+    const keys = new Set<string>();
+    (ignoredSummary.periodItems || []).forEach((it: any) => {
+      keys.add(`${it.isReserveTx ? 'rt' : 'tx'}_${it.id}`);
+    });
+    return keys;
+  }, [ignoredSummary.periodItems]);
   return (
     <>
       {/* Quick Settle Confirmation Modal */}
@@ -499,6 +529,130 @@ export function HistoryModals({
           </div>
         </motion.div>
       )}
+
+      {/* Modal de Inspeção: Lançamentos Ignorados */}
+      <Dialog open={showIgnoredModal} onOpenChange={setShowIgnoredModal}>
+        <DialogContent className="max-w-2xl p-5 sm:p-6 bg-card border border-border/80 rounded-2xl shadow-2xl max-h-[85vh] flex flex-col">
+          <DialogHeader className="space-y-1.5 pb-3 border-b border-border/50">
+            <div className="flex flex-wrap items-center justify-between gap-2.5 pr-6">
+              <DialogTitle className="text-base sm:text-lg font-black text-foreground flex items-center gap-2">
+                <div className="p-1.5 rounded-xl bg-amber-500/15 text-amber-600 dark:text-amber-400">
+                  <EyeOff className="w-4 h-4" />
+                </div>
+                Lançamentos Ignorados nos Gráficos
+              </DialogTitle>
+              <button
+                type="button"
+                onClick={() => setHideIgnored((prev) => !prev)}
+                className={`px-2.5 py-1.5 rounded-xl border text-xs font-extrabold inline-flex items-center gap-1.5 transition-all cursor-pointer shrink-0 whitespace-nowrap ${
+                  hideIgnored
+                    ? 'bg-amber-500 text-zinc-950 border-amber-500'
+                    : 'bg-muted/40 border-border text-foreground hover:bg-muted'
+                }`}
+              >
+                {hideIgnored ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
+                <span>{hideIgnored ? 'Mostrar na lista' : 'Ocultar da lista'}</span>
+              </button>
+            </div>
+            <DialogDescription className="text-xs text-muted-foreground">
+              Estes registros entram normalmente nos totais do Extrato e no seu saldo real, mas ficam ocultos nas médias e gráficos do Dashboard.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="grid grid-cols-2 gap-2.5 py-3">
+            <div className="p-3 rounded-xl bg-emerald-500/5 border border-emerald-500/20">
+              <span className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-600 dark:text-emerald-400 block">
+                Ganhos Ignorados ({ignoredSummary.allIncomeItems.length})
+              </span>
+              <span className="text-sm sm:text-base font-black font-mono tabular-nums text-emerald-600 dark:text-emerald-400">
+                +{formatCurrency(ignoredSummary.allIncomeTotal)}
+              </span>
+            </div>
+            <div className="p-3 rounded-xl bg-rose-500/5 border border-rose-500/20">
+              <span className="text-[10px] font-extrabold uppercase tracking-wider text-rose-600 dark:text-rose-400 block">
+                Despesas Ignoradas ({ignoredSummary.allExpenseItems.length})
+              </span>
+              <span className="text-sm sm:text-base font-black font-mono tabular-nums text-rose-600 dark:text-rose-400">
+                -{formatCurrency(ignoredSummary.allExpenseTotal)}
+              </span>
+            </div>
+          </div>
+
+          <div className="flex-1 overflow-y-auto pr-1 space-y-2">
+            {ignoredSummary.allItems.length === 0 ? (
+              <div className="py-10 text-center text-xs text-muted-foreground">
+                Nenhum lançamento ou despesa marcado como ignorado nos gráficos.
+              </div>
+            ) : (
+              ignoredSummary.allItems.map((item: any) => {
+                const itemKey = `${item.isReserveTx ? 'rt' : 'tx'}_${item.id}`;
+                const isInPeriod = periodIgnoredKeySet.has(itemKey);
+                const isInc = item.type === 'income';
+                const amt = Number(item.rawAmount !== undefined ? item.rawAmount : item.amount) || 0;
+                const timeStr = (item.time || (item.created_at?.includes('T') ? item.created_at.split('T')[1]?.slice(0, 5) : '')) || '';
+
+                return (
+                  <div
+                    key={itemKey}
+                    className="p-3 rounded-xl border border-border/70 bg-muted/15 hover:bg-muted/30 transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
+                  >
+                    <div className="min-w-0 space-y-1">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span
+                          className={`text-[10px] font-black uppercase px-1.5 py-0.5 rounded border ${
+                            isInc
+                              ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/25'
+                              : 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/25'
+                          }`}
+                        >
+                          {item.category}
+                        </span>
+                        {item.isReserveTx && (
+                          <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-pink-500/10 text-pink-600 dark:text-pink-400 border border-pink-500/20">
+                            Reserva: {item.reserveName}
+                          </span>
+                        )}
+                        {isInPeriod && (
+                          <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-primary/10 text-primary border border-primary/20">
+                            No período
+                          </span>
+                        )}
+                        <span className="text-[10px] text-muted-foreground font-mono tabular-nums">
+                          {format(parseLocalDate(item.date), 'dd/MM/yyyy')}
+                          {timeStr ? ` às ${timeStr}` : ''}
+                        </span>
+                      </div>
+                      <p className="text-xs font-semibold text-foreground truncate">
+                        {item.description || 'Sem descrição'}
+                      </p>
+                    </div>
+
+                    <div className="flex items-center justify-between sm:justify-end gap-2.5 shrink-0">
+                      <span
+                        className={`text-sm font-black font-mono tabular-nums ${
+                          isInc ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'
+                        }`}
+                      >
+                        {isInc ? '+' : '-'}
+                        {formatCurrency(amt)}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => onToggleIgnoreInCharts(item)}
+                        className="h-8 px-2.5 rounded-lg border border-border bg-card hover:bg-muted text-[11px] font-bold text-foreground inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
+                        title="Voltar a incluir permanentemente nos gráficos"
+                      >
+                        <Eye className="w-3.5 h-3.5 text-primary" />
+                        <span>Restaurar</span>
+                      </button>
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
+        </DialogContent>
+      </Dialog>
     </>
   );
 }

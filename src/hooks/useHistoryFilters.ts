@@ -1106,11 +1106,34 @@ export function useHistoryFilters({
   ]);
 
   const ignoredSummary = useMemo(() => {
-    const allItems = allTransactionsAdjusted.filter(t => isIgnoredHistoryTx(t));
-    const periodItems = periodFiltered.filter(t => isIgnoredHistoryTx(t));
+    const allItems = allTransactionsAdjusted
+      .filter(t => isIgnoredHistoryTx(t))
+      .sort((a, b) => compareByDateTimeDesc(a, b));
+    const periodItems = periodFiltered
+      .filter(t => isIgnoredHistoryTx(t))
+      .sort((a, b) => compareByDateTimeDesc(a, b));
+
+    const getVal = (t: Transaction) =>
+      Number((t as any).rawAmount !== undefined ? (t as any).rawAmount : t.amount) || 0;
+
+    const allIncomeItems = allItems.filter(t => t.type === 'income');
+    const allExpenseItems = allItems.filter(t => t.type !== 'income');
+    const periodIncomeItems = periodItems.filter(t => t.type === 'income');
+    const periodExpenseItems = periodItems.filter(t => t.type !== 'income');
+
     return {
+      allItems,
+      periodItems,
+      allIncomeItems,
+      allExpenseItems,
+      periodIncomeItems,
+      periodExpenseItems,
       allCount: allItems.length,
       periodCount: periodItems.length,
+      allIncomeTotal: allIncomeItems.reduce((acc, t) => acc + getVal(t), 0),
+      allExpenseTotal: allExpenseItems.reduce((acc, t) => acc + getVal(t), 0),
+      periodIncomeTotal: periodIncomeItems.reduce((acc, t) => acc + getVal(t), 0),
+      periodExpenseTotal: periodExpenseItems.reduce((acc, t) => acc + getVal(t), 0),
     };
   }, [allTransactionsAdjusted, periodFiltered]);
 
