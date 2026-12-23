@@ -76,6 +76,20 @@ export function Profile({
     { id: 'financial', label: 'Banca & B3' },
   ] as const;
 
+  const totalCategoriesCount =
+    profile.incomeCategories.length +
+    profile.operationalCategories.length +
+    profile.personalCategories.length;
+
+  const userInitials = useMemo(() => {
+    const raw = (profile.settings.full_name || profile.email || 'M').trim();
+    const parts = raw.split(/\s+/).filter(Boolean);
+    if (parts.length >= 2) {
+      return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
+    }
+    return raw.slice(0, 2).toUpperCase();
+  }, [profile.settings.full_name, profile.email]);
+
   if (profile.loading) {
     return (
       <div className="flex flex-col items-center justify-center min-h-[60vh] gap-3">
@@ -86,19 +100,6 @@ export function Profile({
       </div>
     );
   }
-
-  const totalCategoriesCount =
-    profile.incomeCategories.length +
-    profile.operationalCategories.length +
-    profile.personalCategories.length;
-  const userInitials = useMemo(() => {
-    const raw = (profile.settings.full_name || profile.email || 'M').trim();
-    const parts = raw.split(/\s+/).filter(Boolean);
-    if (parts.length >= 2) {
-      return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
-    }
-    return raw.slice(0, 2).toUpperCase();
-  }, [profile.settings.full_name, profile.email]);
 
   return (
     <div className="space-y-6 max-w-5xl mx-auto pb-20 md:pb-24 px-3 sm:px-6">
