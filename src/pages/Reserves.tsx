@@ -1339,7 +1339,7 @@ export function Reserves() {
   };
 
   return (
-    <div className="space-y-5 sm:space-y-6 pb-12 max-w-7xl mx-auto p-3 sm:p-4 md:p-6">
+    <div className="w-full max-w-7xl min-w-0 mx-auto space-y-5 sm:space-y-6 pb-12 p-3 sm:p-4 md:p-6">
       {/* Top Header with Global KPIs and Main Controls */}
       <ReservesHeader
         totalBalance={totals.totalBalance}
@@ -1378,25 +1378,25 @@ export function Reserves() {
 
       {/* Main Tab Content */}
       {activeTab === 'cards' ? (
-        <div className="space-y-4 text-left">
+        <div className="space-y-4 text-left w-full min-w-0">
           {/* Sub-header Filter, Sort & Search bar */}
-          <div className="flex flex-col gap-2.5 bg-card p-3 rounded-2xl border border-border/80 shadow-xs">
-            <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-2.5">
-              <div className="relative flex-1">
+          <div className="flex flex-col gap-2.5 bg-card p-3 rounded-2xl border border-border/80 shadow-xs w-full min-w-0">
+            <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-2.5 w-full min-w-0">
+              <div className="relative flex-1 min-w-0">
                 <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
                 <Input
                   placeholder="Buscar reserva..."
                   value={searchTerm}
                   onChange={e => setSearchTerm(e.target.value)}
-                  className="pl-8 h-8 text-xs rounded-xl"
+                  className="pl-8 h-8 text-xs rounded-xl w-full"
                 />
               </div>
 
-              <div className="flex items-center gap-1 shrink-0 bg-muted/40 p-1 rounded-xl border border-border/80 text-[11px] font-bold overflow-x-auto">
+              <div className="flex flex-wrap lg:flex-nowrap items-center gap-1 w-full lg:w-auto lg:shrink-0 max-w-full min-w-0 bg-muted/40 p-1 rounded-xl border border-border/80 text-[11px] font-bold">
                 <button
                   type="button"
                   onClick={() => setStatusFilter('all')}
-                  className={`px-3 py-1 rounded-lg transition-all cursor-pointer shrink-0 ${
+                  className={`px-2.5 py-1 rounded-lg transition-all cursor-pointer shrink-0 ${
                     statusFilter === 'all' ? 'bg-card text-foreground shadow-xs' : 'text-muted-foreground'
                   }`}
                 >
@@ -1405,7 +1405,7 @@ export function Reserves() {
                 <button
                   type="button"
                   onClick={() => setStatusFilter('with_pending')}
-                  className={`px-3 py-1 rounded-lg transition-all cursor-pointer shrink-0 ${
+                  className={`px-2.5 py-1 rounded-lg transition-all cursor-pointer shrink-0 ${
                     statusFilter === 'with_pending' ? 'bg-card text-amber-600 dark:text-amber-400 shadow-xs' : 'text-muted-foreground'
                   }`}
                 >
@@ -1414,7 +1414,7 @@ export function Reserves() {
                 <button
                   type="button"
                   onClick={() => setStatusFilter('reached')}
-                  className={`px-3 py-1 rounded-lg transition-all cursor-pointer shrink-0 ${
+                  className={`px-2.5 py-1 rounded-lg transition-all cursor-pointer shrink-0 ${
                     statusFilter === 'reached' ? 'bg-card text-emerald-600 dark:text-emerald-400 shadow-xs' : 'text-muted-foreground'
                   }`}
                 >
@@ -1424,7 +1424,7 @@ export function Reserves() {
                   <button
                     type="button"
                     onClick={() => setStatusFilter('paused')}
-                    className={`px-3 py-1 rounded-lg transition-all cursor-pointer shrink-0 flex items-center gap-1 ${
+                    className={`px-2.5 py-1 rounded-lg transition-all cursor-pointer shrink-0 flex items-center gap-1 ${
                       statusFilter === 'paused' ? 'bg-card text-amber-600 dark:text-amber-400 shadow-xs' : 'text-muted-foreground'
                     }`}
                   >
@@ -1435,7 +1435,7 @@ export function Reserves() {
                 <button
                   type="button"
                   onClick={() => setStatusFilter('inactive')}
-                  className={`px-3 py-1 rounded-lg transition-all cursor-pointer shrink-0 flex items-center gap-1 ${
+                  className={`px-2.5 py-1 rounded-lg transition-all cursor-pointer shrink-0 flex items-center gap-1 ${
                     statusFilter === 'inactive' ? 'bg-card text-foreground shadow-xs font-black' : 'text-muted-foreground'
                   }`}
                 >
@@ -1446,12 +1446,12 @@ export function Reserves() {
             </div>
 
             {/* Priority Sort Controls */}
-            <div className="flex items-center justify-between gap-2 pt-2 border-t border-border/50 flex-wrap">
+            <div className="flex items-center justify-between gap-2 pt-2 border-t border-border/50 flex-wrap min-w-0">
               <div className="flex items-center gap-1.5 text-[10px] font-bold text-muted-foreground uppercase tracking-wider shrink-0">
                 <ArrowUpDown className="w-3 h-3 text-indigo-500" />
                 <span>Ordenar por:</span>
               </div>
-              <div className="flex items-center gap-1 flex-wrap text-[10.5px] font-bold">
+              <div className="flex items-center gap-1 flex-wrap min-w-0 text-[10.5px] font-bold">
                 {[
                   { id: 'pending' as const, label: 'Sugestões Primeiro' },
                   { id: 'urgency' as const, label: 'Urgência de Meta' },
@@ -1511,7 +1511,7 @@ export function Reserves() {
               )}
             </div>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 w-full min-w-0">
               {filteredCards.map(res => (
                 <ReserveCard
                   key={res.id}

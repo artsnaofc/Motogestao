@@ -203,7 +203,7 @@ export function ReserveCard({
 
   return (
     <Card 
-      className={`relative overflow-visible border transition-all duration-300 hover:shadow-lg text-left ${
+      className={`relative w-full min-w-0 max-w-full overflow-visible border transition-all duration-300 hover:shadow-lg text-left ${
         showMenu ? 'z-50' : 'z-0'
       } ${
         isPaused
@@ -219,10 +219,10 @@ export function ReserveCard({
         style={{ backgroundColor: reserve.color || '#6366f1' }}
       />
 
-      <div className="p-3 sm:p-4 space-y-2.5 sm:space-y-3">
+      <div className="p-3 sm:p-4 space-y-2.5 sm:space-y-3 w-full min-w-0">
         {/* Header: Icon, Name, Status & Dropdown */}
-        <div className="flex items-start justify-between gap-2">
-          <div className="flex items-center gap-2.5 min-w-0 flex-1">
+        <div className="flex items-start justify-between gap-2 w-full min-w-0">
+          <div className="flex items-center gap-2.5 min-w-0 flex-1 overflow-hidden">
             <div 
               className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl flex items-center justify-center text-white shadow-2xs shrink-0 transition-transform active:scale-95"
               style={{ backgroundColor: reserve.color || '#6366f1' }}
@@ -230,25 +230,25 @@ export function ReserveCard({
               <IconComp className="w-4 h-4" />
             </div>
 
-            <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-1.5 flex-wrap">
-                <h3 className="text-xs sm:text-sm font-black text-foreground tracking-tight truncate">
+            <div className="min-w-0 flex-1 overflow-hidden">
+              <div className="flex items-center gap-1.5 flex-wrap min-w-0">
+                <h3 className="text-xs sm:text-sm font-black text-foreground tracking-tight truncate max-w-full">
                   {reserve.name}
                 </h3>
                 {isInactive ? (
-                  <span className="px-1.5 py-0.2 text-[9px] font-bold rounded-md bg-zinc-500/10 text-zinc-600 dark:text-zinc-400 border border-zinc-500/20 flex items-center gap-1">
+                  <span className="px-1.5 py-0.2 text-[9px] font-bold rounded-md bg-zinc-500/10 text-zinc-600 dark:text-zinc-400 border border-zinc-500/20 flex items-center gap-1 shrink-0">
                     <Archive className="w-2.5 h-2.5" /> Inativa
                   </span>
                 ) : isPaused ? (
-                  <span className="px-1.5 py-0.2 text-[9px] font-bold rounded-md bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20">
+                  <span className="px-1.5 py-0.2 text-[9px] font-bold rounded-md bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20 shrink-0">
                     Pausada
                   </span>
                 ) : isGoalReached ? (
-                  <span className="px-1.5 py-0.2 text-[9px] font-bold rounded-md bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 flex items-center gap-0.5">
+                  <span className="px-1.5 py-0.2 text-[9px] font-bold rounded-md bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 flex items-center gap-0.5 shrink-0">
                     <CheckCircle2 className="w-2.5 h-2.5" /> Meta
                   </span>
                 ) : boostActive ? (
-                  <span className="px-1.5 py-0.2 text-[9px] font-black rounded-md bg-gradient-to-r from-amber-500 to-orange-600 text-white shadow-2xs flex items-center gap-0.5">
+                  <span className="px-1.5 py-0.2 text-[9px] font-black rounded-md bg-gradient-to-r from-amber-500 to-orange-600 text-white shadow-2xs flex items-center gap-0.5 shrink-0">
                     <Rocket className="w-2.5 h-2.5" /> Boost
                   </span>
                 ) : null}
@@ -835,7 +835,7 @@ export function ReserveCard({
             >
               {weeklyProgress.hasTarget ? (
                 <>
-                  <div className="flex items-center justify-between gap-1.5">
+                  <div className="flex flex-wrap items-center justify-between gap-1.5 min-w-0">
                     <button
                       type="button"
                       onClick={() => onConfigureWeeklyGoal && onConfigureWeeklyGoal(reserve)}
@@ -944,11 +944,11 @@ export function ReserveCard({
                   </div>
                 </>
               ) : (
-                <div className="space-y-1">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="inline-flex items-center gap-1 text-muted-foreground font-semibold truncate">
+                <div className="space-y-1 min-w-0">
+                  <div className="flex flex-wrap items-center justify-between gap-2 min-w-0">
+                    <span className="inline-flex items-center gap-1 text-muted-foreground font-semibold truncate min-w-0">
                       <CalendarDays className="w-3 h-3 text-indigo-500 shrink-0" />
-                      <span>Semana ({weeklyProgress.weekRangeLabel}):</span>
+                      <span className="truncate">Semana ({weeklyProgress.weekRangeLabel}):</span>
                     </span>
                     <div className="flex items-center gap-1.5 shrink-0">
                       <span className="font-mono font-black text-foreground">

@@ -5,8 +5,6 @@ import {
   Eye,
   EyeOff,
   RotateCw,
-  Percent,
-  Settings,
   TrendingUp,
   TrendingDown,
   Pizza,
@@ -17,6 +15,8 @@ import {
   User,
   ArrowUpRight,
   ArrowDownRight,
+  Gauge,
+  ArrowUpDown,
 } from 'lucide-react';
 import {
   BarChart,
@@ -32,14 +32,15 @@ import {
   PieChart,
   Pie,
   Cell,
-  Legend,
   LabelList,
+  Legend,
 } from 'recharts';
 import { BudgetOverviewPanel, CategoryBudgetBars } from '../BudgetProgressComponents';
-import { WeekdayPerformanceCard } from './WeekdayPerformanceCard';
 import { getCategoryMeta } from './dashboardUtils';
 import { getCategoryBudgetStatuses } from '../../lib/budgetUtils';
 import { ExpenseBudgetsMap } from '../../lib/planningStorage';
+import { isTransferToCashReserveTx } from '../reserves/reserveUtils';
+import { isInvestmentPurchaseReserveUse } from '../../lib/investmentCalculations';
 
 interface DashboardChartsGridProps {
   // Monthly trend props
@@ -51,9 +52,6 @@ interface DashboardChartsGridProps {
   chartDataResult: { scaleLabel: string };
   visibleLines: Record<string, boolean>;
   onToggleVisibleLine: (o: any) => void;
-  // Margins trend props
-  marginsTrendData: any[];
-  onOpenMarginConfig: () => void;
   // KM comparison
   kmComparisonData: any[];
   // Gains vs Expenses
@@ -70,7 +68,7 @@ interface DashboardChartsGridProps {
   totalWeeklyGanhos: number;
   totalWeeklyGastos: number;
   // Charts & Breakdown
-  chartTransactionsAdjusted: any[];
+  currentPeriodTx?: any[];
   incomeData: any[];
   expensesData: any[];
   incomeByCategory: Record<string, number>;
@@ -521,8 +519,6 @@ export function DashboardAnalyticsChartsSection({
   chartDataResult,
   visibleLines,
   onToggleVisibleLine,
-  marginsTrendData,
-  onOpenMarginConfig,
   kmComparisonData,
   ignoredSummary,
   showIgnoredInCharts,
@@ -530,7 +526,6 @@ export function DashboardAnalyticsChartsSection({
   onOpenIgnoredModal,
   periodLabel,
   onCyclePeriod,
-  hideValues,
   formatCurrency,
 }: Pick<
   DashboardChartsGridProps,
@@ -538,8 +533,6 @@ export function DashboardAnalyticsChartsSection({
   | 'chartDataResult'
   | 'visibleLines'
   | 'onToggleVisibleLine'
-  | 'marginsTrendData'
-  | 'onOpenMarginConfig'
   | 'kmComparisonData'
   | 'ignoredSummary'
   | 'showIgnoredInCharts'
@@ -547,7 +540,6 @@ export function DashboardAnalyticsChartsSection({
   | 'onOpenIgnoredModal'
   | 'periodLabel'
   | 'onCyclePeriod'
-  | 'hideValues'
   | 'formatCurrency'
 >) {
   const [dailyViewMode, setDailyViewMode] = useState<'default' | 'compare' | 'ignored_only'>('default');
@@ -1217,134 +1209,70 @@ export function DashboardAnalyticsChartsSection({
         </CardContent>
       </Card>
 
-      {/* Margins & Lifestyle Creep */}
-      <Card className="border border-border/80 shadow-xs bg-card rounded-2xl overflow-hidden">
-        <CardHeader className="p-4 pb-2 border-b border-border/40">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <div className="p-2 bg-indigo-500/10 text-indigo-500 rounded-xl">
-                <Percent className="w-4 h-4" />
+      {/* KM Evolution (Compact) */}
+      {(() => {
+        const lastKm = kmComparisonData.length > 0 ? kmComparisonData[kmComparisonData.length - 1] : null;
+        const currKm = Number(lastKm?.Atual || 0);
+        const pastKm = Number(lastKm?.Anterior || 0);
+        const kmDiffPct = pastKm > 0 ? ((currKm - pastKm) / pastKm) * 100 : currKm > 0 ? 100 : 0;
+        return (
+          <Card className="border border-border/80 shadow-xs rounded-2xl overflow-hidden">
+            <CardHeader className="p-3 sm:p-4 pb-1.5 space-y-1">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2 min-w-0">
+                  <Gauge className="w-4 h-4 text-cyan-500 shrink-0" />
+                  <CardTitle className="text-xs sm:text-sm font-extrabold uppercase tracking-wider text-muted-foreground truncate">
+                    Evolução de Quilometragem
+                  </CardTitle>
+                </div>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <div className="flex items-center gap-1.5 text-[11px] font-mono tabular-nums">
+                    <span className="text-muted-foreground">Atual:</span>
+                    <strong className="text-cyan-500 font-black">{currKm.toFixed(0)} km</strong>
+                    <span className="text-muted-foreground/60">·</span>
+                    <span className="text-muted-foreground">Ant:</span>
+                    <strong className="text-foreground/80 font-bold">{pastKm.toFixed(0)} km</strong>
+                    {(currKm > 0 || pastKm > 0) && (
+                      <span className={`font-black ${kmDiffPct >= 0 ? 'text-emerald-500' : 'text-amber-500'}`}>
+                        ({kmDiffPct >= 0 ? '+' : ''}{kmDiffPct.toFixed(0)}%)
+                      </span>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={onCyclePeriod}
+                    title="Clique para alternar período (30 dias ➔ 90 dias ➔ Este Ano)"
+                    className="h-7 group inline-flex items-center gap-1 px-2.5 bg-cyan-500/10 hover:bg-cyan-500/20 border border-cyan-500/30 text-cyan-500 text-[10px] font-black rounded-lg transition-all cursor-pointer active:scale-95 select-none"
+                  >
+                    <span>{periodLabel}</span>
+                    <RotateCw className="w-2.5 h-2.5 opacity-70 group-hover:rotate-180 transition-transform duration-500" />
+                  </button>
+                </div>
               </div>
-              <div>
-                <CardTitle className="text-xs sm:text-sm font-black text-foreground uppercase tracking-wider">
-                  Análise de Margens &amp; Eficiência
-                </CardTitle>
-                <CardDescription className="text-[10px] sm:text-xs text-muted-foreground mt-0.5 font-semibold">
-                  Métricas de desempenho operacional, pessoal e lucratividade sobre o faturamento do período.
-                </CardDescription>
-              </div>
-            </div>
-            <Button variant="outline" size="icon" className="h-8 w-8 rounded-xl shrink-0 border-border/40 hover:bg-muted" onClick={onOpenMarginConfig} title="Configurar Metas de Margem">
-              <Settings className="w-4 h-4 text-muted-foreground" />
-            </Button>
-          </div>
-        </CardHeader>
-        <CardContent className="p-4 sm:p-5">
-          <div className="space-y-4">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-              <div>
-                <h3 className="text-xs font-extrabold uppercase tracking-widest text-muted-foreground flex items-center gap-1.5">
-                  <TrendingUp className="w-3.5 h-3.5 text-indigo-500" />
-                  Histórico &amp; Evolução das Margens
-                </h3>
-                <p className="text-[10px] sm:text-xs text-muted-foreground mt-1">
-                  Monitore o comportamento das suas margens ao longo do tempo. Quedas graduais ou persistentes na Margem Pessoal com faturamento estável ou crescente sinalizam <strong>Inflação do Estilo de Vida (Lifestyle Creep)</strong>.
-                </p>
-              </div>
-
-              <div className="flex items-center gap-3.5 flex-wrap text-[10px] font-bold">
-                <div className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-sky-400" /><span className="text-muted-foreground">M. Operacional</span></div>
-                <div className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-amber-400" /><span className="text-muted-foreground">M. Pessoal</span></div>
-                <div className="flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-emerald-500/10 border border-emerald-500/30"><span className="w-3 h-3 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(16,185,129,0.8)]" /><span className="text-emerald-400 font-black">M. Líquida (Destaque)</span></div>
-              </div>
-            </div>
-
-            {marginsTrendData.length === 0 ? (
-              <div className="h-[200px] flex items-center justify-center border border-dashed border-border/40 rounded-2xl text-xs text-muted-foreground italic font-semibold bg-muted/5">
-                Dados insuficientes para renderizar o gráfico histórico neste período.
-              </div>
-            ) : (
-              <div className="h-[220px] w-full pt-2">
-                <ResponsiveContainer width="100%" height={220}>
-                  <LineChart data={marginsTrendData} margin={{ top: 15, right: 15, left: -25, bottom: 5 }}>
-                    <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#27272a" />
-                    <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fontSize: 10, fill: '#71717a', fontWeight: 'bold' }} />
-                    <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 10, fill: '#71717a', fontWeight: 'bold' }} tickFormatter={(val) => `${val}%`} domain={['auto', 'auto']} />
-                    <RechartsTooltip
-                      allowEscapeViewBox={{ x: false, y: false }}
-                      wrapperStyle={{ zIndex: 50, maxWidth: 'calc(100vw - 24px)', pointerEvents: 'none' }}
-                      cursor={{ stroke: '#27272a', strokeWidth: 1 }}
-                      content={({ active, payload, label }) => {
-                        if (!active || !payload || !payload.length) return null;
-                        const data = payload[0].payload;
-                        return (
-                          <div className="bg-zinc-950/95 backdrop-blur-md border border-zinc-800/80 p-3 rounded-2xl shadow-xl space-y-2 w-[225px] max-w-[calc(100vw-28px)]">
-                            <p className="text-[11px] font-black text-zinc-100 tracking-wide uppercase truncate">{label}</p>
-                            <div className="space-y-1.5">
-                              <p className="text-[10px] font-bold flex items-center justify-between gap-2"><span className="text-zinc-400">Faturamento:</span><span className="font-mono text-zinc-100 shrink-0">{hideValues ? 'R$ •••••' : formatCurrency(data.income)}</span></p>
-                              <p className="text-[10px] font-bold flex items-center justify-between gap-2"><span className="text-zinc-400">Gasto Pessoal:</span><span className="font-mono text-zinc-100 shrink-0">{hideValues ? 'R$ •••••' : formatCurrency(data.personalExp)}</span></p>
-                              <p className="text-[10px] font-bold flex items-center justify-between gap-2"><span className="text-zinc-400">Gasto Operacional:</span><span className="font-mono text-zinc-100 shrink-0">{hideValues ? 'R$ •••••' : formatCurrency(data.opExpPuro)}</span></p>
-                              <div className="border-t border-zinc-800/80 my-1.5" />
-                              <p className="text-[10px] font-bold flex items-center justify-between gap-2"><span className="text-sky-400">M. Operacional:</span><span className="font-mono text-sky-300 font-extrabold shrink-0">{data.opMargin.toFixed(1)}%</span></p>
-                              <p className="text-[10px] font-bold flex items-center justify-between gap-2"><span className="text-amber-400">M. Pessoal:</span><span className="font-mono text-amber-300 font-extrabold shrink-0">{data.perMargin.toFixed(1)}%</span></p>
-                              <p className="text-[10px] font-black flex items-center justify-between gap-2 bg-emerald-500/10 p-1.5 rounded-lg border border-emerald-500/20"><span className="text-emerald-400 font-extrabold">★ M. Líquida:</span><span className="font-mono text-emerald-300 font-black text-xs shrink-0">{data.totalMargin.toFixed(1)}%</span></p>
-                            </div>
-                          </div>
-                        );
-                      }}
-                    />
-                    <Line type="monotone" dataKey="opMargin" name="opMargin" stroke="#38bdf8" strokeWidth={2} dot={{ r: 3, strokeWidth: 1.5, stroke: '#38bdf8', fill: '#09090b' }} activeDot={{ r: 5 }} />
-                    <Line type="monotone" dataKey="perMargin" name="perMargin" stroke="#f59e0b" strokeWidth={2} dot={{ r: 3, strokeWidth: 1.5, stroke: '#f59e0b', fill: '#09090b' }} activeDot={{ r: 5 }} />
-                    <Line type="monotone" dataKey="totalMargin" name="totalMargin" stroke="#10b981" strokeWidth={3.5} dot={{ r: 4, strokeWidth: 2, stroke: '#10b981', fill: '#10b981' }} activeDot={{ r: 7, stroke: '#ffffff', strokeWidth: 2, fill: '#10b981' }} />
-                  </LineChart>
-                </ResponsiveContainer>
-              </div>
-            )}
-          </div>
-        </CardContent>
-      </Card>
-
-      {/* KM Evolution */}
-      <Card className="border border-border/80 shadow-xs rounded-2xl overflow-hidden">
-        <CardHeader className="pb-2">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <div className="w-2.5 h-2.5 rounded-full bg-cyan-500 shrink-0" />
-              <CardTitle className="text-xs sm:text-sm font-extrabold uppercase tracking-wider text-muted-foreground">
-                Evolução de Quilometragem
-              </CardTitle>
-            </div>
-            <button
-              type="button"
-              onClick={onCyclePeriod}
-              title="Clique para alternar período (30 dias ➔ 90 dias ➔ Este Ano)"
-              className="group inline-flex items-center gap-1.5 px-3 py-1 bg-cyan-400/10 hover:bg-cyan-400/20 border border-cyan-400/30 hover:border-cyan-400/60 text-cyan-400 text-[10px] sm:text-xs font-black rounded-full transition-all duration-200 cursor-pointer shadow-2xs hover:shadow-xs active:scale-95 select-none"
-            >
-              <span>{periodLabel}</span>
-              <RotateCw className="w-2.5 h-2.5 opacity-70 group-hover:rotate-180 transition-transform duration-500" />
-            </button>
-          </div>
-          <CardDescription className="text-xs">Quilometragem (km) rodada no período atual comparado ao período anterior.</CardDescription>
-        </CardHeader>
-        <CardContent className="h-[360px] w-full pt-4">
-          <ResponsiveContainer width="100%" height={340}>
-            <LineChart data={kmComparisonData} margin={{ top: 15, right: 15, left: -20, bottom: 15 }}>
-              <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#27272a" />
-              <XAxis dataKey="date" axisLine={false} tickLine={false} tick={{ fontSize: 11, fill: '#71717a', fontWeight: 'bold' }} />
-              <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 11, fill: '#71717a', fontWeight: 'bold' }} tickFormatter={(val) => `${val}km`} />
-              <RechartsTooltip
-                contentStyle={{ backgroundColor: '#18181b', borderColor: '#27272a', borderRadius: '12px' }}
-                labelStyle={{ fontWeight: 'bold', fontSize: 12, color: '#f4f4f5' }}
-                itemStyle={{ fontSize: 12, fontWeight: 'medium' }}
-                formatter={(value: any, name: any) => [`${Number(value).toFixed(1)} km`, name === 'Período Atual' || name === 'Atual' ? 'Período Atual' : 'Período Anterior']}
-              />
-              <Legend iconSize={8} iconType="circle" verticalAlign="bottom" height={36} wrapperStyle={{ fontSize: 11, paddingTop: 10, fontWeight: 'bold' }} />
-              <Line type="monotone" dataKey="Anterior" name="Período Anterior" stroke="#06b6d4" strokeWidth={2} opacity={0.3} dot={false} activeDot={{ r: 4 }} />
-              <Line type="monotone" dataKey="Atual" name="Período Atual" stroke="#06b6d4" strokeWidth={3} dot={{ r: 4, stroke: '#06b6d4', strokeWidth: 2, fill: '#18181b' }} activeDot={{ r: 6 }} />
-            </LineChart>
-          </ResponsiveContainer>
-        </CardContent>
-      </Card>
+            </CardHeader>
+            <CardContent className="px-2 sm:px-4 pt-1 pb-2.5 h-[190px] sm:h-[205px] w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                <LineChart data={kmComparisonData} margin={{ top: 8, right: 10, left: -24, bottom: 0 }}>
+                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#27272a" />
+                  <XAxis dataKey="date" axisLine={false} tickLine={false} tick={{ fontSize: 10, fill: '#71717a', fontWeight: 'bold' }} />
+                  <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 10, fill: '#71717a', fontWeight: 'bold' }} tickFormatter={(val) => `${Math.round(val)}km`} />
+                  <RechartsTooltip
+                    allowEscapeViewBox={{ x: false, y: false }}
+                    wrapperStyle={{ zIndex: 50, maxWidth: 'calc(100vw - 24px)', pointerEvents: 'none' }}
+                    contentStyle={{ backgroundColor: '#18181b', borderColor: '#27272a', borderRadius: '10px', padding: '8px 10px' }}
+                    labelStyle={{ fontWeight: 'bold', fontSize: 11, color: '#f4f4f5' }}
+                    itemStyle={{ fontSize: 11, fontWeight: 'medium' }}
+                    formatter={(value: any, name: any) => [`${Number(value).toFixed(1)} km`, name === 'Período Atual' || name === 'Atual' ? 'Atual' : 'Anterior']}
+                  />
+                  <Legend iconSize={7} iconType="circle" verticalAlign="bottom" height={22} wrapperStyle={{ fontSize: 10, paddingTop: 2, fontWeight: 'bold' }} />
+                  <Line type="monotone" dataKey="Anterior" name="Período Anterior" stroke="#06b6d4" strokeWidth={1.8} opacity={0.35} strokeDasharray="4 4" dot={false} activeDot={{ r: 4 }} />
+                  <Line type="monotone" dataKey="Atual" name="Período Atual" stroke="#06b6d4" strokeWidth={2.5} dot={false} activeDot={{ r: 5, fill: '#06b6d4' }} />
+                </LineChart>
+              </ResponsiveContainer>
+            </CardContent>
+          </Card>
+        );
+      })()}
     </>
   );
 }
@@ -1359,8 +1287,6 @@ export function DashboardChartsGrid(
     | 'chartDataResult'
     | 'visibleLines'
     | 'onToggleVisibleLine'
-    | 'marginsTrendData'
-    | 'onOpenMarginConfig'
     | 'kmComparisonData'
   >
 ) {
@@ -1376,7 +1302,7 @@ export function DashboardChartsGrid(
     totalWeeklyFrete,
     totalWeeklyGanhos,
     totalWeeklyGastos,
-    chartTransactionsAdjusted,
+    currentPeriodTx = [],
     incomeData,
     expensesData,
     incomeByCategory,
@@ -1577,197 +1503,192 @@ export function DashboardChartsGrid(
         </CardContent>
       </Card>
 
-      {/* Pizzaria / Frete Dia da Semana */}
-      <Card className="border border-border/80 shadow-xs col-span-1">
-        <CardHeader className="pb-2">
-          <div className="flex items-center justify-between flex-wrap gap-2">
-            <div className="flex items-center gap-2 flex-wrap">
-              <div className={`w-2.5 h-2.5 rounded-full shrink-0 transition-colors ${pizzariaOrFreteTab === 'pizzaria' ? 'bg-orange-500' : 'bg-cyan-500'}`} />
-              <CardTitle className="text-xs sm:text-sm font-extrabold uppercase tracking-wider text-muted-foreground">
+      {/* Compact 3-Column Weekday Summary Row */}
+      <div className="col-span-1 md:col-span-2 grid grid-cols-1 lg:grid-cols-3 gap-3 sm:gap-4">
+        {/* Pizzaria / Frete Dia da Semana (Compact) */}
+        <Card className="border border-border/80 shadow-xs">
+          <CardHeader className="p-3 pb-1.5 space-y-1.5">
+            <div className="flex items-center justify-between gap-1.5">
+              <CardTitle className="text-[11px] font-extrabold uppercase tracking-wider text-muted-foreground truncate">
                 {pizzariaOrFreteTab === 'pizzaria' ? 'Lançamentos Pizzaria (Dia da Sem)' : 'Lançamentos Frete (Dia da Sem)'}
               </CardTitle>
-              <div className="flex items-center p-0.5 bg-muted/60 rounded-xl border border-border/60 shrink-0 ml-1">
+              <button
+                type="button"
+                onClick={onCyclePeriod}
+                title="Clique para alternar período"
+                className="h-6 inline-flex items-center gap-1 px-2 bg-muted/50 hover:bg-muted border border-border/60 text-muted-foreground hover:text-foreground text-[10px] font-bold rounded-md transition-colors cursor-pointer shrink-0"
+              >
+                <span>{periodLabel}</span>
+                <RotateCw className="w-2.5 h-2.5 opacity-75" />
+              </button>
+            </div>
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center p-0.5 bg-muted/60 rounded-lg border border-border/60 shrink-0">
                 <button
                   type="button"
                   onClick={() => onSetPizzariaOrFreteTab('pizzaria')}
-                  className={`px-2.5 py-1 text-[10px] font-extrabold rounded-lg transition-all flex items-center gap-1 cursor-pointer ${
+                  className={`px-2 py-0.5 text-[10px] font-extrabold rounded-md transition-all flex items-center gap-1 cursor-pointer ${
                     pizzariaOrFreteTab === 'pizzaria' ? 'bg-orange-500 text-white shadow-xs' : 'text-muted-foreground hover:text-foreground'
                   }`}
                 >
-                  <Pizza className="w-3 h-3" />
+                  <Pizza className="w-2.5 h-2.5" />
                   Pizzaria
                 </button>
                 <button
                   type="button"
                   onClick={() => onSetPizzariaOrFreteTab('frete')}
-                  className={`px-2.5 py-1 text-[10px] font-extrabold rounded-lg transition-all flex items-center gap-1 cursor-pointer ${
+                  className={`px-2 py-0.5 text-[10px] font-extrabold rounded-md transition-all flex items-center gap-1 cursor-pointer ${
                     pizzariaOrFreteTab === 'frete' ? 'bg-cyan-500 text-white shadow-xs' : 'text-muted-foreground hover:text-foreground'
                   }`}
                 >
-                  <Package className="w-3 h-3" />
+                  <Package className="w-2.5 h-2.5" />
                   Frete
                 </button>
               </div>
+              <span className={`text-[11px] font-mono tabular-nums font-black shrink-0 ${pizzariaOrFreteTab === 'pizzaria' ? 'text-orange-500' : 'text-cyan-500'}`}>
+                Sem: {formatCurrency(pizzariaOrFreteTab === 'pizzaria' ? totalWeeklyPizzaria : totalWeeklyFrete)}
+              </span>
             </div>
-            <div className="flex items-center gap-2 flex-wrap">
-              <div
-                className={`px-2.5 py-1 border text-xs font-black rounded-full select-none flex items-center gap-1.5 transition-colors ${
-                  pizzariaOrFreteTab === 'pizzaria' ? 'bg-orange-500/10 border-orange-500/20 text-orange-400' : 'bg-cyan-500/10 border-cyan-500/20 text-cyan-400'
-                }`}
-              >
-                <span className="text-[10px] font-bold opacity-80 uppercase tracking-wider">Média Total Semanal:</span>
-                <span>{formatCurrency(pizzariaOrFreteTab === 'pizzaria' ? totalWeeklyPizzaria : totalWeeklyFrete)}</span>
-              </div>
-              <button
-                type="button"
-                onClick={onCyclePeriod}
-                title="Clique para alternar período (30 dias ➔ 90 dias ➔ Este Ano)"
-                className={`group inline-flex items-center gap-1.5 px-3 py-1 border text-[10px] sm:text-xs font-black rounded-full select-none transition-all duration-200 cursor-pointer shadow-2xs hover:shadow-xs active:scale-95 ${
-                  pizzariaOrFreteTab === 'pizzaria'
-                    ? 'bg-orange-400/10 hover:bg-orange-400/20 border-orange-400/30 hover:border-orange-400/60 text-orange-400'
-                    : 'bg-cyan-400/10 hover:bg-cyan-400/20 border-cyan-400/30 hover:border-cyan-400/60 text-cyan-400'
-                }`}
-              >
-                <span>{periodLabel}</span>
-                <RotateCw className="w-2.5 h-2.5 opacity-70 group-hover:rotate-180 transition-transform duration-500" />
-              </button>
-            </div>
-          </div>
-          <CardDescription className="text-xs">
-            {pizzariaOrFreteTab === 'pizzaria' ? 'Média de ganhos da Pizzaria para cada dia da semana.' : 'Média de ganhos de Frete do Dia para cada dia da semana.'}
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="h-[300px] w-full pt-4">
-          <ResponsiveContainer width="100%" height={280}>
-            <BarChart data={weekdayData} margin={{ top: 25, right: 15, left: -15, bottom: 15 }}>
-              <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#27272a" />
-              <XAxis dataKey="name" interval={0} axisLine={false} tickLine={false} tick={{ fontSize: 11, fill: '#71717a', fontWeight: 'bold' }} />
-              <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 11, fill: '#71717a', fontWeight: 'bold' }} tickFormatter={(val) => `R$ ${Math.round(val).toLocaleString('pt-BR')}`} />
-              <RechartsTooltip
-                cursor={{ fill: 'rgba(255, 255, 255, 0.04)' }}
-                contentStyle={{ backgroundColor: '#18181b', borderColor: '#27272a', borderRadius: '12px', boxShadow: '0 4px 12px rgba(0, 0, 0, 0.5)' }}
-                labelStyle={{ fontWeight: 'bold', fontSize: 12, color: '#f4f4f5' }}
-                itemStyle={{ fontSize: 12, fontWeight: 'medium' }}
-                formatter={(value: any) => [formatCurrency(Number(value)), pizzariaOrFreteTab === 'pizzaria' ? 'Média Pizzaria' : 'Média Frete']}
-              />
-              <Bar dataKey={pizzariaOrFreteTab === 'pizzaria' ? 'Pizzaria' : 'Frete'} fill={pizzariaOrFreteTab === 'pizzaria' ? '#f97316' : '#06b6d4'} radius={[4, 4, 0, 0]} maxBarSize={36}>
-                <LabelList
-                  dataKey={pizzariaOrFreteTab === 'pizzaria' ? 'Pizzaria' : 'Frete'}
-                  position="top"
-                  formatter={(val: number) => (val > 0 ? `R$ ${Math.round(val).toLocaleString('pt-BR')}` : '')}
-                  style={{ fill: pizzariaOrFreteTab === 'pizzaria' ? '#f97316' : '#06b6d4', fontSize: 9, fontWeight: 'bold' }}
+          </CardHeader>
+          <CardContent className="p-2 sm:p-2.5 pt-1 h-[175px] w-full">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={weekdayData} margin={{ top: 18, right: 6, left: -24, bottom: 0 }}>
+                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#27272a" />
+                <XAxis dataKey="name" interval={0} axisLine={false} tickLine={false} tick={{ fontSize: 10, fill: '#71717a', fontWeight: 'bold' }} />
+                <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 9.5, fill: '#71717a', fontWeight: 'bold' }} tickFormatter={(val) => `${Math.round(val)}`} />
+                <RechartsTooltip
+                  cursor={{ fill: 'rgba(255, 255, 255, 0.04)' }}
+                  contentStyle={{ backgroundColor: '#18181b', borderColor: '#27272a', borderRadius: '10px', padding: '6px 10px' }}
+                  labelStyle={{ fontWeight: 'bold', fontSize: 11, color: '#f4f4f5' }}
+                  itemStyle={{ fontSize: 11, fontWeight: 'medium' }}
+                  formatter={(value: any) => [formatCurrency(Number(value)), pizzariaOrFreteTab === 'pizzaria' ? 'Média Pizzaria' : 'Média Frete']}
                 />
-              </Bar>
-            </BarChart>
-          </ResponsiveContainer>
-        </CardContent>
-      </Card>
+                <Bar dataKey={pizzariaOrFreteTab === 'pizzaria' ? 'Pizzaria' : 'Frete'} fill={pizzariaOrFreteTab === 'pizzaria' ? '#f97316' : '#06b6d4'} radius={[4, 4, 0, 0]} maxBarSize={26}>
+                  <LabelList
+                    dataKey={pizzariaOrFreteTab === 'pizzaria' ? 'Pizzaria' : 'Frete'}
+                    position="top"
+                    formatter={(val: number) => (val >= 1000 ? `${(val / 1000).toFixed(1).replace('.', ',')}k` : val > 0 ? `${Math.round(val)}` : '')}
+                    style={{ fill: pizzariaOrFreteTab === 'pizzaria' ? '#f97316' : '#06b6d4', fontSize: 8.5, fontWeight: 'bold' }}
+                  />
+                </Bar>
+              </BarChart>
+            </ResponsiveContainer>
+          </CardContent>
+        </Card>
 
-      {/* Média de Ganhos */}
-      <Card className="border border-border/80 shadow-xs col-span-1">
-        <CardHeader className="pb-2">
-          <div className="flex items-center justify-between flex-wrap gap-2">
-            <div className="flex items-center gap-2">
-              <div className="w-2.5 h-2.5 rounded-full bg-blue-500 shrink-0" />
-              <CardTitle className="text-xs sm:text-sm font-extrabold uppercase tracking-wider text-muted-foreground">
+        {/* Média de Ganhos (Compact) */}
+        <Card className="border border-border/80 shadow-xs">
+          <CardHeader className="p-3 pb-1.5 space-y-1.5">
+            <div className="flex items-center justify-between gap-1.5">
+              <CardTitle className="text-[11px] font-extrabold uppercase tracking-wider text-muted-foreground truncate">
                 Média de Ganhos (Dia da Sem)
               </CardTitle>
-            </div>
-            <div className="flex items-center gap-2 flex-wrap">
-              <div className="px-2.5 py-1 bg-blue-500/10 border border-blue-500/20 text-blue-400 text-xs font-black rounded-full select-none flex items-center gap-1.5">
-                <span className="text-[10px] font-bold opacity-80 uppercase tracking-wider">Média Total Semanal:</span>
-                <span>{formatCurrency(totalWeeklyGanhos)}</span>
-              </div>
               <button
                 type="button"
                 onClick={onCyclePeriod}
-                title="Clique para alternar período (30 dias ➔ 90 dias ➔ Este Ano)"
-                className="group inline-flex items-center gap-1.5 px-3 py-1 bg-blue-400/10 hover:bg-blue-400/20 border border-blue-400/30 hover:border-blue-400/60 text-blue-400 text-[10px] sm:text-xs font-black rounded-full transition-all duration-200 cursor-pointer shadow-2xs hover:shadow-xs active:scale-95 select-none"
+                title="Clique para alternar período"
+                className="h-6 inline-flex items-center gap-1 px-2 bg-muted/50 hover:bg-muted border border-border/60 text-muted-foreground hover:text-foreground text-[10px] font-bold rounded-md transition-colors cursor-pointer shrink-0"
               >
                 <span>{periodLabel}</span>
-                <RotateCw className="w-2.5 h-2.5 opacity-70 group-hover:rotate-180 transition-transform duration-500" />
+                <RotateCw className="w-2.5 h-2.5 opacity-75" />
               </button>
             </div>
-          </div>
-          <CardDescription className="text-xs">Média de ganhos brutos para cada dia da semana.</CardDescription>
-        </CardHeader>
-        <CardContent className="h-[300px] w-full pt-4">
-          <ResponsiveContainer width="100%" height={280}>
-            <BarChart data={weekdayData} margin={{ top: 25, right: 15, left: -15, bottom: 15 }}>
-              <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#27272a" />
-              <XAxis dataKey="name" interval={0} axisLine={false} tickLine={false} tick={{ fontSize: 11, fill: '#71717a', fontWeight: 'bold' }} />
-              <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 11, fill: '#71717a', fontWeight: 'bold' }} tickFormatter={(val) => `R$ ${Math.round(val).toLocaleString('pt-BR')}`} />
-              <RechartsTooltip
-                cursor={{ fill: 'rgba(255, 255, 255, 0.04)' }}
-                contentStyle={{ backgroundColor: '#18181b', borderColor: '#27272a', borderRadius: '12px', boxShadow: '0 4px 12px rgba(0, 0, 0, 0.5)' }}
-                labelStyle={{ fontWeight: 'bold', fontSize: 12, color: '#f4f4f5' }}
-                itemStyle={{ fontSize: 12, fontWeight: 'medium' }}
-                formatter={(value: any) => [formatCurrency(Number(value)), 'Média Ganhos']}
-              />
-              <Bar dataKey="Ganhos" fill="#3b82f6" radius={[4, 4, 0, 0]} maxBarSize={36}>
-                <LabelList dataKey="Ganhos" position="top" formatter={(val: number) => (val > 0 ? `R$ ${Math.round(val).toLocaleString('pt-BR')}` : '')} style={{ fill: '#3b82f6', fontSize: 9, fontWeight: 'bold' }} />
-              </Bar>
-            </BarChart>
-          </ResponsiveContainer>
-        </CardContent>
-      </Card>
+            <div className="flex items-center justify-between gap-2 text-[11px]">
+              <span className="text-muted-foreground font-medium">
+                Média sem: <strong className="text-blue-500 font-mono tabular-nums font-black">{formatCurrency(totalWeeklyGanhos)}</strong>
+              </span>
+              {(() => {
+                const top = weekdayData.reduce((best: any, cur: any) => ((cur.Ganhos || 0) > (best?.Ganhos || 0) ? cur : best), weekdayData[0]);
+                return top && top.Ganhos > 0 ? (
+                  <span className="text-[10px] text-muted-foreground font-mono">
+                    Pico: <strong className="text-foreground">{top.name}</strong>
+                  </span>
+                ) : null;
+              })()}
+            </div>
+          </CardHeader>
+          <CardContent className="p-2 sm:p-2.5 pt-1 h-[175px] w-full">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={weekdayData} margin={{ top: 18, right: 6, left: -24, bottom: 0 }}>
+                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#27272a" />
+                <XAxis dataKey="name" interval={0} axisLine={false} tickLine={false} tick={{ fontSize: 10, fill: '#71717a', fontWeight: 'bold' }} />
+                <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 9.5, fill: '#71717a', fontWeight: 'bold' }} tickFormatter={(val) => `${Math.round(val)}`} />
+                <RechartsTooltip
+                  cursor={{ fill: 'rgba(255, 255, 255, 0.04)' }}
+                  contentStyle={{ backgroundColor: '#18181b', borderColor: '#27272a', borderRadius: '10px', padding: '6px 10px' }}
+                  labelStyle={{ fontWeight: 'bold', fontSize: 11, color: '#f4f4f5' }}
+                  itemStyle={{ fontSize: 11, fontWeight: 'medium' }}
+                  formatter={(value: any) => [formatCurrency(Number(value)), 'Média Ganhos']}
+                />
+                <Bar dataKey="Ganhos" fill="#3b82f6" radius={[4, 4, 0, 0]} maxBarSize={26}>
+                  <LabelList
+                    dataKey="Ganhos"
+                    position="top"
+                    formatter={(val: number) => (val >= 1000 ? `${(val / 1000).toFixed(1).replace('.', ',')}k` : val > 0 ? `${Math.round(val)}` : '')}
+                    style={{ fill: '#3b82f6', fontSize: 8.5, fontWeight: 'bold' }}
+                  />
+                </Bar>
+              </BarChart>
+            </ResponsiveContainer>
+          </CardContent>
+        </Card>
 
-      {/* Média de Gastos */}
-      <Card className="border border-border/80 shadow-xs col-span-1">
-        <CardHeader className="pb-2">
-          <div className="flex items-center justify-between flex-wrap gap-2">
-            <div className="flex items-center gap-2">
-              <div className="w-2.5 h-2.5 rounded-full bg-rose-500 shrink-0" />
-              <CardTitle className="text-xs sm:text-sm font-extrabold uppercase tracking-wider text-muted-foreground">
+        {/* Média de Gastos (Compact) */}
+        <Card className="border border-border/80 shadow-xs">
+          <CardHeader className="p-3 pb-1.5 space-y-1.5">
+            <div className="flex items-center justify-between gap-1.5">
+              <CardTitle className="text-[11px] font-extrabold uppercase tracking-wider text-muted-foreground truncate">
                 Média de Gastos (Dia da Sem)
               </CardTitle>
-            </div>
-            <div className="flex items-center gap-2 flex-wrap">
-              <div className="px-2.5 py-1 bg-rose-500/10 border border-rose-500/20 text-rose-400 text-xs font-black rounded-full select-none flex items-center gap-1.5">
-                <span className="text-[10px] font-bold opacity-80 uppercase tracking-wider">Média Total Semanal:</span>
-                <span>{formatCurrency(totalWeeklyGastos)}</span>
-              </div>
               <button
                 type="button"
                 onClick={onCyclePeriod}
-                title="Clique para alternar período (30 dias ➔ 90 dias ➔ Este Ano)"
-                className="group inline-flex items-center gap-1.5 px-3 py-1 bg-rose-400/10 hover:bg-rose-400/20 border border-rose-400/30 hover:border-rose-400/60 text-rose-400 text-[10px] sm:text-xs font-black rounded-full transition-all duration-200 cursor-pointer shadow-2xs hover:shadow-xs active:scale-95 select-none"
+                title="Clique para alternar período"
+                className="h-6 inline-flex items-center gap-1 px-2 bg-muted/50 hover:bg-muted border border-border/60 text-muted-foreground hover:text-foreground text-[10px] font-bold rounded-md transition-colors cursor-pointer shrink-0"
               >
                 <span>{periodLabel}</span>
-                <RotateCw className="w-2.5 h-2.5 opacity-70 group-hover:rotate-180 transition-transform duration-500" />
+                <RotateCw className="w-2.5 h-2.5 opacity-75" />
               </button>
             </div>
-          </div>
-          <CardDescription className="text-xs">Média de despesas totais para cada dia da semana.</CardDescription>
-        </CardHeader>
-        <CardContent className="h-[300px] w-full pt-4">
-          <ResponsiveContainer width="100%" height={280}>
-            <BarChart data={weekdayData} margin={{ top: 25, right: 15, left: -15, bottom: 15 }}>
-              <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#27272a" />
-              <XAxis dataKey="name" interval={0} axisLine={false} tickLine={false} tick={{ fontSize: 11, fill: '#71717a', fontWeight: 'bold' }} />
-              <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 11, fill: '#71717a', fontWeight: 'bold' }} tickFormatter={(val) => `R$ ${Math.round(val).toLocaleString('pt-BR')}`} />
-              <RechartsTooltip
-                cursor={{ fill: 'rgba(255, 255, 255, 0.04)' }}
-                contentStyle={{ backgroundColor: '#18181b', borderColor: '#27272a', borderRadius: '12px', boxShadow: '0 4px 12px rgba(0, 0, 0, 0.5)' }}
-                labelStyle={{ fontWeight: 'bold', fontSize: 12, color: '#f4f4f5' }}
-                itemStyle={{ fontSize: 12, fontWeight: 'medium' }}
-                formatter={(value: any) => [formatCurrency(Number(value)), 'Média Gastos']}
-              />
-              <Bar dataKey="Despesas" fill="#f43f5e" radius={[4, 4, 0, 0]} maxBarSize={36}>
-                <LabelList dataKey="Despesas" position="top" formatter={(val: number) => (val > 0 ? `R$ ${Math.round(val).toLocaleString('pt-BR')}` : '')} style={{ fill: '#f43f5e', fontSize: 9, fontWeight: 'bold' }} />
-              </Bar>
-            </BarChart>
-          </ResponsiveContainer>
-        </CardContent>
-      </Card>
-
-      <div className="col-span-1 md:col-span-2">
-        <WeekdayPerformanceCard
-          transactions={chartTransactionsAdjusted}
-          operationalCategories={settings?.operational_expense_categories}
-          hideValues={hideValues}
-          formatCurrency={formatCurrency}
-        />
+            <div className="flex items-center justify-between gap-2 text-[11px]">
+              <span className="text-muted-foreground font-medium">
+                Média sem: <strong className="text-rose-500 font-mono tabular-nums font-black">{formatCurrency(totalWeeklyGastos)}</strong>
+              </span>
+              {(() => {
+                const top = weekdayData.reduce((best: any, cur: any) => ((cur.Despesas || 0) > (best?.Despesas || 0) ? cur : best), weekdayData[0]);
+                return top && top.Despesas > 0 ? (
+                  <span className="text-[10px] text-muted-foreground font-mono">
+                    Pico: <strong className="text-foreground">{top.name}</strong>
+                  </span>
+                ) : null;
+              })()}
+            </div>
+          </CardHeader>
+          <CardContent className="p-2 sm:p-2.5 pt-1 h-[175px] w-full">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={weekdayData} margin={{ top: 18, right: 6, left: -24, bottom: 0 }}>
+                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#27272a" />
+                <XAxis dataKey="name" interval={0} axisLine={false} tickLine={false} tick={{ fontSize: 10, fill: '#71717a', fontWeight: 'bold' }} />
+                <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 9.5, fill: '#71717a', fontWeight: 'bold' }} tickFormatter={(val) => `${Math.round(val)}`} />
+                <RechartsTooltip
+                  cursor={{ fill: 'rgba(255, 255, 255, 0.04)' }}
+                  contentStyle={{ backgroundColor: '#18181b', borderColor: '#27272a', borderRadius: '10px', padding: '6px 10px' }}
+                  labelStyle={{ fontWeight: 'bold', fontSize: 11, color: '#f4f4f5' }}
+                  itemStyle={{ fontSize: 11, fontWeight: 'medium' }}
+                  formatter={(value: any) => [formatCurrency(Number(value)), 'Média Gastos']}
+                />
+                <Bar dataKey="Despesas" fill="#f43f5e" radius={[4, 4, 0, 0]} maxBarSize={26}>
+                  <LabelList
+                    dataKey="Despesas"
+                    position="top"
+                    formatter={(val: number) => (val >= 1000 ? `${(val / 1000).toFixed(1).replace('.', ',')}k` : val > 0 ? `${Math.round(val)}` : '')}
+                    style={{ fill: '#f43f5e', fontSize: 8.5, fontWeight: 'bold' }}
+                  />
+                </Bar>
+              </BarChart>
+            </ResponsiveContainer>
+          </CardContent>
+        </Card>
       </div>
 
       {/* Distribuição de Ganhos */}
@@ -1986,29 +1907,385 @@ export function DashboardChartsGrid(
         </CardContent>
       </Card>
 
-      {/* Detalhamento de Repasses por Categoria */}
-      <Card className="col-span-1 md:col-span-2 border border-border/80 shadow-xs">
-        <CardHeader className="border-b border-border/55">
-          <CardTitle className="text-xs sm:text-sm font-extrabold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
-            <Layers className="w-4 h-4 text-primary" /> Detalhamento de Repasses por Categoria
-          </CardTitle>
-          <CardDescription className="text-xs">Veja os pormenores dos seus ganhos e suas despesas detalhadas.</CardDescription>
-        </CardHeader>
-        <CardContent className="pt-6">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-            <div className="space-y-4">
-              <div className="border-b border-emerald-500/10 pb-2 space-y-1">
-                <h3 className="font-bold text-xs uppercase text-emerald-500 flex items-center">
-                  <TrendingUp className="w-4 h-4 mr-1.5 shrink-0" /> Entradas / Faturamento ({formatCurrency((Object.values(incomeByCategory) as number[]).reduce((a, b) => a + b, 0))})
-                </h3>
+      {/* Detalhamento de Repasses por Categoria (Aprimorado) */}
+      <CategoryBreakdownSection
+        incomeByCategory={incomeByCategory}
+        pastIncomeByCategory={pastIncomeByCategory}
+        ignoredIncomeByCategory={ignoredIncomeByCategory}
+        expensesByCategory={expensesByCategory}
+        pastExpensesByCategory={pastExpensesByCategory}
+        ignoredExpensesByCategory={ignoredExpensesByCategory}
+        currentPeriodTx={currentPeriodTx}
+        isPersonalOpCategory={isPersonalOpCategory}
+        expenseBudgets={expenseBudgets}
+        expenseWindowTotals={expenseWindowTotals}
+        onOpenBudgetModal={onOpenBudgetModal}
+        globalPeriod={globalPeriod}
+        periodLabel={periodLabel}
+        ignoredSummary={ignoredSummary}
+        showIgnoredInCharts={showIgnoredInCharts}
+        settings={settings}
+        hideValues={hideValues}
+        formatCurrency={formatCurrency}
+        onNavigate={onNavigate}
+        renderCategoryTrend={renderCategoryTrend}
+      />
+    </div>
+  );
+}
+
+function CategoryBreakdownSection({
+  incomeByCategory,
+  pastIncomeByCategory,
+  ignoredIncomeByCategory,
+  expensesByCategory,
+  pastExpensesByCategory,
+  ignoredExpensesByCategory,
+  currentPeriodTx,
+  isPersonalOpCategory,
+  expenseBudgets,
+  expenseWindowTotals,
+  onOpenBudgetModal,
+  globalPeriod,
+  periodLabel,
+  ignoredSummary,
+  showIgnoredInCharts,
+  settings,
+  hideValues,
+  formatCurrency,
+  onNavigate,
+  renderCategoryTrend,
+}: {
+  incomeByCategory: Record<string, number>;
+  pastIncomeByCategory: Record<string, number>;
+  ignoredIncomeByCategory: Record<string, number>;
+  expensesByCategory: Record<string, number>;
+  pastExpensesByCategory: Record<string, number>;
+  ignoredExpensesByCategory: Record<string, number>;
+  currentPeriodTx: any[];
+  isPersonalOpCategory: (cat: string) => boolean;
+  expenseBudgets: ExpenseBudgetsMap;
+  expenseWindowTotals: any;
+  onOpenBudgetModal: (focusCat: string | null) => void;
+  globalPeriod: string;
+  periodLabel: string;
+  ignoredSummary: any;
+  showIgnoredInCharts: boolean;
+  settings: any;
+  hideValues: boolean;
+  formatCurrency: (val: any, ignoreHide?: boolean) => string;
+  onNavigate: (path: string) => void;
+  renderCategoryTrend: (curr: number, prev: number, isExpense?: boolean) => React.ReactNode;
+}) {
+  const [viewFilter, setViewFilter] = useState<'all' | 'income' | 'expenses'>('all');
+  const [sortMode, setSortMode] = useState<'value' | 'count' | 'delta'>('value');
+
+  const txStats = useMemo(() => {
+    const incomeCounts: Record<string, number> = {};
+    const expenseCounts: Record<string, number> = {};
+
+    (currentPeriodTx || []).forEach((t) => {
+      if (!t || t.payment_status === 'pending') return;
+      if (t.type === 'income') {
+        if (t.isDividendTx || t.isInvestmentTx) return;
+        incomeCounts[t.category] = (incomeCounts[t.category] || 0) + 1;
+      } else if (t.type === 'expense') {
+        if (isTransferToCashReserveTx(t)) return;
+        if (t.category === 'Aporte Reserva' || t.isReserveAporte || t.isInvestmentTx) return;
+        if (
+          t.isReserveTx &&
+          t.reserveTxType === 'utilizacao' &&
+          isInvestmentPurchaseReserveUse({
+            type: 'utilizacao',
+            category: t.originalCategory || t.category,
+            description: t.description,
+            linked_investment_id: t.linkedInvestmentId,
+          })
+        ) {
+          return;
+        }
+        expenseCounts[t.category] = (expenseCounts[t.category] || 0) + 1;
+      }
+    });
+
+    return { incomeCounts, expenseCounts };
+  }, [currentPeriodTx]);
+
+  const sortEntries = (
+    entries: [string, number][],
+    countsMap: Record<string, number>,
+    pastMap: Record<string, number>
+  ) => {
+    return [...entries].sort(([catA, valA], [catB, valB]) => {
+      if (sortMode === 'count') {
+        const diff = (countsMap[catB] || 0) - (countsMap[catA] || 0);
+        return diff !== 0 ? diff : valB - valA;
+      }
+      if (sortMode === 'delta') {
+        const deltaA = valA - (pastMap[catA] || 0);
+        const deltaB = valB - (pastMap[catB] || 0);
+        return Math.abs(deltaB) - Math.abs(deltaA);
+      }
+      return valB - valA;
+    });
+  };
+
+  const incomeEntries = useMemo(
+    () => sortEntries(Object.entries(incomeByCategory) as [string, number][], txStats.incomeCounts, pastIncomeByCategory),
+    [incomeByCategory, txStats.incomeCounts, pastIncomeByCategory, sortMode]
+  );
+
+  const allExpenseEntries = Object.entries(expensesByCategory) as [string, number][];
+  const opEntries = useMemo(
+    () => sortEntries(allExpenseEntries.filter(([cat]) => isPersonalOpCategory(cat)), txStats.expenseCounts, pastExpensesByCategory),
+    [allExpenseEntries, isPersonalOpCategory, txStats.expenseCounts, pastExpensesByCategory, sortMode]
+  );
+  const personalEntries = useMemo(
+    () => sortEntries(allExpenseEntries.filter(([cat]) => !isPersonalOpCategory(cat)), txStats.expenseCounts, pastExpensesByCategory),
+    [allExpenseEntries, isPersonalOpCategory, txStats.expenseCounts, pastExpensesByCategory, sortMode]
+  );
+
+  const totalIncomeSum = incomeEntries.reduce((acc, [, v]) => acc + v, 0);
+  const totalExpenseSum = allExpenseEntries.reduce((acc, [, v]) => acc + v, 0);
+  const totalOpSum = opEntries.reduce((acc, [, v]) => acc + v, 0);
+  const totalPersonalSum = personalEntries.reduce((acc, [, v]) => acc + v, 0);
+  const netBalance = totalIncomeSum - totalExpenseSum;
+  const retentionPct = totalIncomeSum > 0 ? (netBalance / totalIncomeSum) * 100 : 0;
+
+  const opBillingPct = totalIncomeSum > 0 ? (totalOpSum / totalIncomeSum) * 100 : 0;
+  const personalBillingPct = totalIncomeSum > 0 ? (totalPersonalSum / totalIncomeSum) * 100 : 0;
+  const totalExpenseBillingPct = totalIncomeSum > 0 ? (totalExpenseSum / totalIncomeSum) * 100 : 0;
+  const opSharePct = totalExpenseSum > 0 ? (totalOpSum / totalExpenseSum) * 100 : 0;
+  const personalSharePct = totalExpenseSum > 0 ? (totalPersonalSum / totalExpenseSum) * 100 : 0;
+
+  const totalIncomeLaunches = Object.values(txStats.incomeCounts).reduce((a, b) => a + b, 0);
+  const totalExpenseLaunches = Object.values(txStats.expenseCounts).reduce((a, b) => a + b, 0);
+
+  const renderExpenseList = (
+    entries: [string, number][],
+    groupTotal: number,
+    variant: 'op' | 'personal'
+  ) => {
+    const isOp = variant === 'op';
+    const accentText = isOp ? 'text-amber-500' : 'text-rose-500';
+    const accentBar = isOp ? 'bg-amber-500' : 'bg-rose-500';
+    const hoverBorder = isOp ? 'group-hover:border-amber-500/40' : 'group-hover:border-rose-500/40';
+
+    return entries.map(([cat, val]) => {
+      const meta = getCategoryMeta(cat, 'expense', settings);
+      const IconComponent = meta.icon;
+      const percentageOfGroup = groupTotal > 0 ? (val / groupTotal) * 100 : 0;
+      const pastVal = pastExpensesByCategory[cat] || 0;
+      const percentageOfBilling = totalIncomeSum > 0 ? (val / totalIncomeSum) * 100 : 0;
+      const catStatuses = getCategoryBudgetStatuses(cat, expenseBudgets, expenseWindowTotals);
+      const ignVal = ignoredExpensesByCategory[cat] || 0;
+      const normVal = showIgnoredInCharts ? Math.max(0, val - ignVal) : val;
+      const totVal = showIgnoredInCharts ? val : val + ignVal;
+      const count = txStats.expenseCounts[cat] || 0;
+      const avgTicket = count > 0 ? val / count : 0;
+
+      return (
+        <div
+          key={cat}
+          onClick={() => onNavigate(cat.includes('Investimentos') ? '/investments' : `/history?category=${encodeURIComponent(cat)}`)}
+          className="space-y-1 cursor-pointer group"
+        >
+          <div className={`flex justify-between items-center bg-card/70 p-2 sm:p-2.5 border border-border/50 rounded-xl ${hoverBorder} group-hover:bg-muted/30 transition-all active:scale-[0.99]`}>
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className={`p-1.5 rounded-lg border ${meta.color} shrink-0`}>
+                <IconComponent className="w-3.5 h-3.5" />
+              </div>
+              <div className="flex flex-col min-w-0">
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <span className={`text-xs font-bold text-foreground truncate transition-colors ${isOp ? 'group-hover:text-amber-500' : 'group-hover:text-rose-500'}`}>
+                    {cat}
+                  </span>
+                  {cat === 'Aporte Reserva' && (
+                    <span className="text-[9.5px] font-bold text-pink-500 shrink-0">· Reserva</span>
+                  )}
+                </div>
+                <div className="flex flex-wrap items-center gap-x-1.5 text-[10px] text-muted-foreground font-mono tabular-nums">
+                  {count > 0 && (
+                    <span>
+                      {count} {count === 1 ? 'lanç.' : 'lançs.'} · méd. {formatCurrency(avgTicket)}
+                    </span>
+                  )}
+                  {count > 0 && <span aria-hidden="true">·</span>}
+                  <span>{percentageOfGroup.toFixed(0)}% do grupo</span>
+                </div>
+                {ignVal > 0 && (
+                  <span className="text-[9.5px] font-mono tabular-nums text-amber-500 font-semibold">
+                    Normal {formatCurrency(normVal)} · Ign. +{formatCurrency(ignVal)} · Total {formatCurrency(totVal)}
+                  </span>
+                )}
+                {globalPeriod !== 'all' && renderCategoryTrend(val, pastVal, true)}
+              </div>
+            </div>
+            <div className="text-right shrink-0 flex flex-col items-end pl-2">
+              <span className={`font-extrabold text-xs ${accentText} font-mono tabular-nums`}>
+                {formatCurrency(val)}
+              </span>
+              <span className="text-[10px] text-muted-foreground font-medium font-mono tabular-nums">
+                {percentageOfBilling.toFixed(1)}% do fat.
+              </span>
+            </div>
+          </div>
+          <div className="w-full bg-muted/70 h-1 rounded-full overflow-hidden">
+            <div
+              className={`h-full rounded-full transition-all ${cat === 'Aporte Reserva' ? 'bg-pink-500' : accentBar}`}
+              style={{ width: `${Math.min(100, percentageOfGroup)}%` }}
+            />
+          </div>
+          {catStatuses.length > 0 && (
+            <div className="pt-0.5">
+              <CategoryBudgetBars statuses={catStatuses} formatCurrency={formatCurrency} hideValues={hideValues} compact />
+            </div>
+          )}
+        </div>
+      );
+    });
+  };
+
+  return (
+    <Card className="col-span-1 md:col-span-2 border border-border/80 shadow-xs">
+      <CardHeader className="p-4 pb-3 border-b border-border/55 space-y-3">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+          <div>
+            <CardTitle className="text-xs sm:text-sm font-extrabold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
+              <Layers className="w-4 h-4 text-primary" /> Detalhamento de Repasses por Categoria
+            </CardTitle>
+            <CardDescription className="text-xs mt-0.5">
+              Consolidado por categoria, quantidade de lançamentos, ticket médio e impacto no faturamento ({periodLabel}).
+            </CardDescription>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-1.5">
+            <div className="h-8 inline-flex items-center gap-0.5 bg-muted/60 p-0.5 rounded-xl border border-border/60">
+              {(
+                [
+                  { id: 'all', label: 'Tudo' },
+                  { id: 'income', label: 'Entradas' },
+                  { id: 'expenses', label: 'Saídas' },
+                ] as const
+              ).map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setViewFilter(tab.id)}
+                  className={`h-7 px-2.5 text-[11px] font-extrabold rounded-lg transition-all cursor-pointer whitespace-nowrap ${
+                    viewFilter === tab.id
+                      ? 'bg-background text-foreground shadow-xs ring-1 ring-border/50'
+                      : 'text-muted-foreground hover:text-foreground'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setSortMode((prev) => (prev === 'value' ? 'count' : prev === 'count' ? 'delta' : 'value'))}
+              title="Alterar ordenação das categorias"
+              className="h-8 inline-flex items-center gap-1.5 px-2.5 rounded-xl border border-border/70 bg-muted/30 hover:bg-muted text-[11px] font-bold text-foreground cursor-pointer transition-all"
+            >
+              <ArrowUpDown className="w-3 h-3 text-muted-foreground" />
+              <span>
+                {sortMode === 'value' ? 'Por Valor' : sortMode === 'count' ? 'Por Qtd.' : 'Por Variação'}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => onOpenBudgetModal(null)}
+              className="h-8 inline-flex items-center gap-1.5 px-2.5 rounded-xl border border-border/70 bg-muted/30 hover:bg-muted text-[11px] font-bold text-foreground cursor-pointer transition-all"
+              title="Configurar tetos diário, semanal e mensal por categoria"
+            >
+              <SlidersHorizontal className="w-3 h-3 text-primary" />
+              <span>Tetos de Gastos</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Summary KPI Strip */}
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 pt-1">
+          <div className="px-3 py-2 rounded-xl bg-emerald-500/[0.06] border border-emerald-500/20">
+            <span className="text-[10px] font-bold text-muted-foreground block">
+              Entradas ({incomeEntries.length} cat.)
+            </span>
+            <span className="text-sm font-black text-emerald-500 font-mono tabular-nums">
+              {formatCurrency(totalIncomeSum)}
+            </span>
+            <span className="text-[10px] text-muted-foreground font-mono block">
+              {totalIncomeLaunches} lançamentos
+            </span>
+          </div>
+
+          <div className="px-3 py-2 rounded-xl bg-rose-500/[0.06] border border-rose-500/20">
+            <span className="text-[10px] font-bold text-muted-foreground block">
+              Saídas ({allExpenseEntries.length} cat.)
+            </span>
+            <span className="text-sm font-black text-rose-500 font-mono tabular-nums">
+              {formatCurrency(totalExpenseSum)}
+            </span>
+            <span className="text-[10px] text-muted-foreground font-mono block">
+              {totalExpenseBillingPct.toFixed(1)}% do fat. · {totalExpenseLaunches} lanç.
+            </span>
+          </div>
+
+          <div className="px-3 py-2 rounded-xl bg-muted/25 border border-border/60 space-y-1">
+            <div className="flex items-center justify-between text-[10px]">
+              <span className="font-bold text-muted-foreground">Op vs Pessoal</span>
+              <span className="font-mono text-muted-foreground">
+                {opSharePct.toFixed(0)}% / {personalSharePct.toFixed(0)}%
+              </span>
+            </div>
+            <div className="text-[10.5px] font-mono tabular-nums font-bold flex items-center justify-between gap-1">
+              <span className="text-amber-500 truncate">{formatCurrency(totalOpSum)}</span>
+              <span className="text-muted-foreground/50">·</span>
+              <span className="text-rose-500 truncate">{formatCurrency(totalPersonalSum)}</span>
+            </div>
+            <div className="w-full h-1.5 rounded-full bg-muted overflow-hidden flex">
+              <div className="h-full bg-amber-500 transition-all" style={{ width: `${opSharePct}%` }} />
+              <div className="h-full bg-rose-500 transition-all" style={{ width: `${personalSharePct}%` }} />
+            </div>
+          </div>
+
+          <div className={`px-3 py-2 rounded-xl border ${netBalance >= 0 ? 'bg-cyan-500/[0.06] border-cyan-500/25' : 'bg-rose-500/[0.08] border-rose-500/30'}`}>
+            <span className="text-[10px] font-bold text-muted-foreground block">
+              Saldo das Categorias
+            </span>
+            <span className={`text-sm font-black font-mono tabular-nums ${netBalance >= 0 ? 'text-cyan-500' : 'text-rose-500'}`}>
+              {netBalance >= 0 ? '+' : ''}{formatCurrency(netBalance)}
+            </span>
+            <span className="text-[10px] text-muted-foreground font-mono block">
+              {totalIncomeSum > 0 ? `${retentionPct.toFixed(1)}% de retenção` : 'Sem entradas no período'}
+            </span>
+          </div>
+        </div>
+      </CardHeader>
+
+      <CardContent className="p-4 sm:p-5">
+        <div className={`grid grid-cols-1 ${viewFilter === 'all' ? 'md:grid-cols-2' : ''} gap-6 sm:gap-8`}>
+          {(viewFilter === 'all' || viewFilter === 'income') && (
+            <div className="space-y-3.5">
+              <div className="border-b border-emerald-500/15 pb-2 space-y-1">
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="font-bold text-xs uppercase text-emerald-500 flex items-center">
+                    <TrendingUp className="w-4 h-4 mr-1.5 shrink-0" /> Entradas / Faturamento
+                  </h3>
+                  <span className="font-mono tabular-nums text-xs font-black text-emerald-500">
+                    {formatCurrency(totalIncomeSum)}
+                  </span>
+                </div>
                 {ignoredSummary.periodIncomeTotal > 0 && (
                   <p className="text-[10px] font-mono tabular-nums text-muted-foreground">
                     Normal:{' '}
                     <span className="font-bold text-foreground">
                       {formatCurrency(
                         showIgnoredInCharts
-                          ? Math.max(0, (Object.values(incomeByCategory) as number[]).reduce((a, b) => a + b, 0) - ignoredSummary.periodIncomeTotal)
-                          : (Object.values(incomeByCategory) as number[]).reduce((a, b) => a + b, 0)
+                          ? Math.max(0, totalIncomeSum - ignoredSummary.periodIncomeTotal)
+                          : totalIncomeSum
                       )}
                     </span>{' '}
                     · Ignorado:{' '}
@@ -2017,81 +2294,97 @@ export function DashboardChartsGrid(
                     <span className="font-bold text-emerald-500">
                       {formatCurrency(
                         showIgnoredInCharts
-                          ? (Object.values(incomeByCategory) as number[]).reduce((a, b) => a + b, 0)
-                          : (Object.values(incomeByCategory) as number[]).reduce((a, b) => a + b, 0) + ignoredSummary.periodIncomeTotal
+                          ? totalIncomeSum
+                          : totalIncomeSum + ignoredSummary.periodIncomeTotal
                       )}
                     </span>
                   </p>
                 )}
               </div>
-              <div className="space-y-3">
-                {(Object.entries(incomeByCategory) as [string, number][])
-                  .sort(([, a], [, b]) => b - a)
-                  .map(([cat, val]) => {
-                    const meta = getCategoryMeta(cat, 'income', settings);
-                    const IconComponent = meta.icon;
-                    const totalIncomeSum = (Object.values(incomeByCategory) as number[]).reduce((a, b) => a + b, 0);
-                    const percentage = totalIncomeSum > 0 ? (val / totalIncomeSum) * 100 : 0;
-                    const pastVal = pastIncomeByCategory[cat] || 0;
-                    const ignVal = ignoredIncomeByCategory[cat] || 0;
-                    const normVal = showIgnoredInCharts ? Math.max(0, val - ignVal) : val;
-                    const totVal = showIgnoredInCharts ? val : val + ignVal;
-                    return (
-                      <div key={cat} onClick={() => onNavigate(cat.includes('Investimentos') ? '/investments' : `/history?category=${encodeURIComponent(cat)}`)} className="space-y-1.5 cursor-pointer group">
-                        <div className="flex justify-between items-center bg-muted/10 p-2 border border-border/50 rounded-xl group-hover:border-emerald-500/30 group-hover:bg-muted/30 transition-all active:scale-[0.99]">
-                          <div className="flex items-center gap-2 overflow-hidden">
-                            <div className={`p-1.5 rounded-lg border ${meta.color} shrink-0`}><IconComponent className="w-3.5 h-3.5" /></div>
-                            <div className="flex flex-col min-w-0">
-                              <span className="text-xs font-bold text-foreground truncate group-hover:text-emerald-500 transition-all">{cat}</span>
-                              {ignVal > 0 && (
-                                <span className="text-[9.5px] font-mono tabular-nums text-amber-500 font-semibold">
-                                  Normal {formatCurrency(normVal)} · Ign. +{formatCurrency(ignVal)} · Total {formatCurrency(totVal)}
-                                </span>
-                              )}
-                              {globalPeriod !== 'all' && renderCategoryTrend(val, pastVal, false)}
-                            </div>
+
+              <div className="space-y-2.5">
+                {incomeEntries.map(([cat, val]) => {
+                  const meta = getCategoryMeta(cat, 'income', settings);
+                  const IconComponent = meta.icon;
+                  const percentage = totalIncomeSum > 0 ? (val / totalIncomeSum) * 100 : 0;
+                  const pastVal = pastIncomeByCategory[cat] || 0;
+                  const ignVal = ignoredIncomeByCategory[cat] || 0;
+                  const normVal = showIgnoredInCharts ? Math.max(0, val - ignVal) : val;
+                  const totVal = showIgnoredInCharts ? val : val + ignVal;
+                  const count = txStats.incomeCounts[cat] || 0;
+                  const avgTicket = count > 0 ? val / count : 0;
+
+                  return (
+                    <div
+                      key={cat}
+                      onClick={() => onNavigate(cat.includes('Investimentos') ? '/investments' : `/history?category=${encodeURIComponent(cat)}`)}
+                      className="space-y-1 cursor-pointer group"
+                    >
+                      <div className="flex justify-between items-center bg-muted/10 p-2 sm:p-2.5 border border-border/50 rounded-xl group-hover:border-emerald-500/35 group-hover:bg-muted/30 transition-all active:scale-[0.99]">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <div className={`p-1.5 rounded-lg border ${meta.color} shrink-0`}>
+                            <IconComponent className="w-3.5 h-3.5" />
                           </div>
-                          <div className="text-right shrink-0 flex flex-col items-end">
-                            <span className="font-extrabold text-xs text-emerald-500 font-mono tabular-nums">{formatCurrency(val)}</span>
-                            <span className="text-[10px] text-muted-foreground font-medium font-mono tabular-nums">{percentage.toFixed(1)}% do fat.</span>
+                          <div className="flex flex-col min-w-0">
+                            <span className="text-xs font-bold text-foreground truncate group-hover:text-emerald-500 transition-colors">
+                              {cat}
+                            </span>
+                            {count > 0 && (
+                              <span className="text-[10px] text-muted-foreground font-mono tabular-nums">
+                                {count} {count === 1 ? 'lanç.' : 'lançs.'} · méd. {formatCurrency(avgTicket)}
+                              </span>
+                            )}
+                            {ignVal > 0 && (
+                              <span className="text-[9.5px] font-mono tabular-nums text-amber-500 font-semibold">
+                                Normal {formatCurrency(normVal)} · Ign. +{formatCurrency(ignVal)} · Total {formatCurrency(totVal)}
+                              </span>
+                            )}
+                            {globalPeriod !== 'all' && renderCategoryTrend(val, pastVal, false)}
                           </div>
                         </div>
-                        <div className="w-full bg-muted h-1 rounded-full overflow-hidden px-1">
-                          <div className="bg-emerald-500 h-full rounded-full transition-all" style={{ width: `${percentage}%` }} />
+                        <div className="text-right shrink-0 flex flex-col items-end pl-2">
+                          <span className="font-extrabold text-xs text-emerald-500 font-mono tabular-nums">
+                            {formatCurrency(val)}
+                          </span>
+                          <span className="text-[10px] text-muted-foreground font-medium font-mono tabular-nums">
+                            {percentage.toFixed(1)}% do fat.
+                          </span>
                         </div>
                       </div>
-                    );
-                  })}
-                {Object.keys(incomeByCategory).length === 0 && (
-                  <div className="text-xs text-muted-foreground italic py-6 text-center">Nenhum faturamento registrado no período</div>
+                      <div className="w-full bg-muted/70 h-1 rounded-full overflow-hidden">
+                        <div className="bg-emerald-500 h-full rounded-full transition-all" style={{ width: `${Math.min(100, percentage)}%` }} />
+                      </div>
+                    </div>
+                  );
+                })}
+                {incomeEntries.length === 0 && (
+                  <div className="text-xs text-muted-foreground italic py-6 text-center">
+                    Nenhum faturamento registrado no período
+                  </div>
                 )}
               </div>
             </div>
+          )}
 
-            <div className="space-y-5">
-              <div className="border-b border-rose-500/10 pb-2 space-y-1">
-                <h3 className="font-bold text-xs uppercase text-rose-500 flex items-center justify-between gap-2">
-                  <span className="flex items-center">
-                    <TrendingDown className="w-4 h-4 mr-1.5 shrink-0" /> Saídas / Despesas ({formatCurrency((Object.values(expensesByCategory) as number[]).reduce((a, b) => a + b, 0))})
+          {(viewFilter === 'all' || viewFilter === 'expenses') && (
+            <div className="space-y-4">
+              <div className="border-b border-rose-500/15 pb-2 space-y-1">
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="font-bold text-xs uppercase text-rose-500 flex items-center">
+                    <TrendingDown className="w-4 h-4 mr-1.5 shrink-0" /> Saídas / Despesas
+                  </h3>
+                  <span className="font-mono tabular-nums text-xs font-black text-rose-500">
+                    {formatCurrency(totalExpenseSum)}
                   </span>
-                  <button
-                    type="button"
-                    onClick={() => onOpenBudgetModal(null)}
-                    className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-border/70 bg-muted/30 hover:bg-muted text-[10px] font-bold text-foreground normal-case tracking-normal cursor-pointer transition-all"
-                    title="Configurar tetos diário, semanal e mensal por categoria"
-                  >
-                    <SlidersHorizontal className="w-3 h-3 text-primary" />
-                    <span>Tetos de Gastos</span>
-                  </button>
-                </h3>
+                </div>
                 {ignoredSummary.periodExpenseTotal > 0 && (
                   <p className="text-[10px] font-mono tabular-nums text-muted-foreground">
                     Normal:{' '}
                     <span className="font-bold text-foreground">
                       {formatCurrency(
                         showIgnoredInCharts
-                          ? Math.max(0, (Object.values(expensesByCategory) as number[]).reduce((a, b) => a + b, 0) - ignoredSummary.periodExpenseTotal)
-                          : (Object.values(expensesByCategory) as number[]).reduce((a, b) => a + b, 0)
+                          ? Math.max(0, totalExpenseSum - ignoredSummary.periodExpenseTotal)
+                          : totalExpenseSum
                       )}
                     </span>{' '}
                     · Ignorado:{' '}
@@ -2100,161 +2393,83 @@ export function DashboardChartsGrid(
                     <span className="font-bold text-rose-500">
                       {formatCurrency(
                         showIgnoredInCharts
-                          ? (Object.values(expensesByCategory) as number[]).reduce((a, b) => a + b, 0)
-                          : (Object.values(expensesByCategory) as number[]).reduce((a, b) => a + b, 0) + ignoredSummary.periodExpenseTotal
+                          ? totalExpenseSum
+                          : totalExpenseSum + ignoredSummary.periodExpenseTotal
                       )}
                     </span>
                   </p>
                 )}
               </div>
 
-              <BudgetOverviewPanel budgets={expenseBudgets} totals={expenseWindowTotals} formatCurrency={formatCurrency} hideValues={hideValues} onOpenConfig={(focusCat) => onOpenBudgetModal(focusCat ?? null)} />
+              <BudgetOverviewPanel
+                budgets={expenseBudgets}
+                totals={expenseWindowTotals}
+                formatCurrency={formatCurrency}
+                hideValues={hideValues}
+                onOpenConfig={(focusCat) => onOpenBudgetModal(focusCat ?? null)}
+              />
 
-              {Object.keys(expensesByCategory).length === 0 ? (
-                <div className="text-xs text-muted-foreground italic py-6 text-center">Nenhuma despesa registrada no período</div>
+              {allExpenseEntries.length === 0 ? (
+                <div className="text-xs text-muted-foreground italic py-6 text-center">
+                  Nenhuma despesa registrada no período
+                </div>
               ) : (
-                (() => {
-                  const allExpenseEntries = Object.entries(expensesByCategory) as [string, number][];
-                  const opEntries = allExpenseEntries.filter(([cat]) => isPersonalOpCategory(cat)).sort(([, a], [, b]) => b - a);
-                  const personalEntries = allExpenseEntries.filter(([cat]) => !isPersonalOpCategory(cat)).sort(([, a], [, b]) => b - a);
-                  const totalExpenseSum = allExpenseEntries.reduce((acc, [, v]) => acc + v, 0);
-                  const totalOpSum = opEntries.reduce((acc, [, v]) => acc + v, 0);
-                  const totalPersonalSum = personalEntries.reduce((acc, [, v]) => acc + v, 0);
-                  const totalIncomeSum = (Object.values(incomeByCategory) as number[]).reduce((a, b) => a + b, 0);
-                  const opBillingPct = totalIncomeSum > 0 ? (totalOpSum / totalIncomeSum) * 100 : 0;
-                  const personalBillingPct = totalIncomeSum > 0 ? (totalPersonalSum / totalIncomeSum) * 100 : 0;
-                  const opSharePct = totalExpenseSum > 0 ? (totalOpSum / totalExpenseSum) * 100 : 0;
-                  const personalSharePct = totalExpenseSum > 0 ? (totalPersonalSum / totalExpenseSum) * 100 : 0;
-
-                  return (
-                    <div className="space-y-6">
-                      <div className="space-y-3 rounded-2xl border border-amber-500/20 bg-amber-500/[0.03] p-3.5">
-                        <div className="flex items-center justify-between gap-2 border-b border-amber-500/15 pb-2">
-                          <div className="flex items-center gap-1.5">
-                            <div className="p-1 rounded-md bg-amber-500/15 text-amber-500"><Wrench className="w-3.5 h-3.5 shrink-0" /></div>
-                            <span className="text-[11px] font-extrabold uppercase tracking-wider text-amber-500">Gastos Operacionais</span>
-                            <span className="text-[10px] font-bold text-muted-foreground bg-muted/40 px-1.5 py-0.5 rounded-md">{opSharePct.toFixed(0)}% das saídas</span>
-                          </div>
-                          <div className="text-right">
-                            <span className="text-xs font-black text-amber-500 font-mono block">{formatCurrency(totalOpSum)}</span>
-                            <span className="text-[9px] text-muted-foreground font-mono">{opBillingPct.toFixed(1)}% do fat.</span>
-                          </div>
-                        </div>
-
-                        {opEntries.length === 0 ? (
-                          <div className="text-xs text-muted-foreground italic py-3 text-center">Nenhum gasto operacional no período</div>
-                        ) : (
-                          <div className="space-y-3">
-                            {opEntries.map(([cat, val]) => {
-                              const meta = getCategoryMeta(cat, 'expense', settings);
-                              const IconComponent = meta.icon;
-                              const percentageOfGroup = totalOpSum > 0 ? (val / totalOpSum) * 100 : 0;
-                              const pastVal = pastExpensesByCategory[cat] || 0;
-                              const percentageOfBilling = totalIncomeSum > 0 ? (val / totalIncomeSum) * 100 : 0;
-                              const catStatuses = getCategoryBudgetStatuses(cat, expenseBudgets, expenseWindowTotals);
-                              const ignVal = ignoredExpensesByCategory[cat] || 0;
-                              const normVal = showIgnoredInCharts ? Math.max(0, val - ignVal) : val;
-                              const totVal = showIgnoredInCharts ? val : val + ignVal;
-                              return (
-                                <div key={cat} onClick={() => onNavigate(cat.includes('Investimentos') ? '/investments' : `/history?category=${encodeURIComponent(cat)}`)} className="space-y-1.5 cursor-pointer group">
-                                  <div className="flex justify-between items-center bg-card/70 p-2 border border-border/50 rounded-xl group-hover:border-amber-500/40 group-hover:bg-muted/30 transition-all active:scale-[0.99]">
-                                    <div className="flex items-center gap-2 overflow-hidden">
-                                      <div className={`p-1.5 rounded-lg border ${meta.color} shrink-0`}><IconComponent className="w-3.5 h-3.5" /></div>
-                                      <div className="flex flex-col min-w-0">
-                                        <span className="text-xs font-bold text-foreground truncate flex items-center gap-1.5 group-hover:text-amber-500 transition-all">
-                                          {cat}
-                                          <span className="text-[9px] font-extrabold bg-amber-500/10 text-amber-500 border border-amber-500/20 px-1 py-0.2 rounded-sm uppercase tracking-wider shrink-0 scale-95">Op</span>
-                                        </span>
-                                        {ignVal > 0 && (
-                                          <span className="text-[9.5px] font-mono tabular-nums text-amber-500 font-semibold">
-                                            Normal {formatCurrency(normVal)} · Ign. +{formatCurrency(ignVal)} · Total {formatCurrency(totVal)}
-                                          </span>
-                                        )}
-                                        {globalPeriod !== 'all' && renderCategoryTrend(val, pastVal, true)}
-                                      </div>
-                                    </div>
-                                    <div className="text-right shrink-0 flex flex-col items-end">
-                                      <span className="font-extrabold text-xs text-amber-500 font-mono">{formatCurrency(val)}</span>
-                                      <span className="text-[10px] text-muted-foreground font-medium font-mono">{percentageOfBilling.toFixed(1)}% do fat.</span>
-                                    </div>
-                                  </div>
-                                  <div className="w-full bg-muted h-1 rounded-full overflow-hidden px-1"><div className="h-full rounded-full transition-all bg-amber-500" style={{ width: `${percentageOfGroup}%` }} /></div>
-                                  {catStatuses.length > 0 && <div className="px-1 pt-0.5"><CategoryBudgetBars statuses={catStatuses} formatCurrency={formatCurrency} hideValues={hideValues} compact /></div>}
-                                </div>
-                              );
-                            })}
-                          </div>
-                        )}
+                <div className="space-y-4">
+                  <div className="space-y-2.5 rounded-2xl border border-amber-500/20 bg-amber-500/[0.03] p-3">
+                    <div className="flex items-center justify-between gap-2 border-b border-amber-500/15 pb-2">
+                      <div className="flex items-center gap-1.5">
+                        <Wrench className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+                        <span className="text-[11px] font-extrabold uppercase tracking-wider text-amber-500">
+                          Operacionais ({opEntries.length})
+                        </span>
+                        <span className="text-[10px] font-mono text-muted-foreground">
+                          · {opSharePct.toFixed(0)}% das saídas
+                        </span>
                       </div>
-
-                      <div className="space-y-3 rounded-2xl border border-rose-500/20 bg-rose-500/[0.03] p-3.5">
-                        <div className="flex items-center justify-between gap-2 border-b border-rose-500/15 pb-2">
-                          <div className="flex items-center gap-1.5">
-                            <div className="p-1 rounded-md bg-rose-500/15 text-rose-500"><User className="w-3.5 h-3.5 shrink-0" /></div>
-                            <span className="text-[11px] font-extrabold uppercase tracking-wider text-rose-500">Gastos Pessoais</span>
-                            <span className="text-[10px] font-bold text-muted-foreground bg-muted/40 px-1.5 py-0.5 rounded-md">{personalSharePct.toFixed(0)}% das saídas</span>
-                          </div>
-                          <div className="text-right">
-                            <span className="text-xs font-black text-rose-500 font-mono block">{formatCurrency(totalPersonalSum)}</span>
-                            <span className="text-[9px] text-muted-foreground font-mono">{personalBillingPct.toFixed(1)}% do fat.</span>
-                          </div>
-                        </div>
-
-                        {personalEntries.length === 0 ? (
-                          <div className="text-xs text-muted-foreground italic py-3 text-center">Nenhum gasto pessoal no período</div>
-                        ) : (
-                          <div className="space-y-3">
-                            {personalEntries.map(([cat, val]) => {
-                              const meta = getCategoryMeta(cat, 'expense', settings);
-                              const IconComponent = meta.icon;
-                              const percentageOfGroup = totalPersonalSum > 0 ? (val / totalPersonalSum) * 100 : 0;
-                              const pastVal = pastExpensesByCategory[cat] || 0;
-                              const percentageOfBilling = totalIncomeSum > 0 ? (val / totalIncomeSum) * 100 : 0;
-                              const catStatuses = getCategoryBudgetStatuses(cat, expenseBudgets, expenseWindowTotals);
-                              const ignVal = ignoredExpensesByCategory[cat] || 0;
-                              const normVal = showIgnoredInCharts ? Math.max(0, val - ignVal) : val;
-                              const totVal = showIgnoredInCharts ? val : val + ignVal;
-                              return (
-                                <div key={cat} onClick={() => onNavigate(cat.includes('Investimentos') ? '/investments' : `/history?category=${encodeURIComponent(cat)}`)} className="space-y-1.5 cursor-pointer group">
-                                  <div className="flex justify-between items-center bg-card/70 p-2 border border-border/50 rounded-xl group-hover:border-rose-500/40 group-hover:bg-muted/30 transition-all active:scale-[0.99]">
-                                    <div className="flex items-center gap-2 overflow-hidden">
-                                      <div className={`p-1.5 rounded-lg border ${meta.color} shrink-0`}><IconComponent className="w-3.5 h-3.5" /></div>
-                                      <div className="flex flex-col min-w-0">
-                                        <span className="text-xs font-bold text-foreground truncate flex items-center gap-1.5 group-hover:text-rose-500 transition-all">
-                                          {cat}
-                                          {cat === 'Aporte Reserva' && (
-                                            <span className="text-[9px] font-extrabold bg-pink-500/10 text-pink-500 border border-pink-500/20 px-1 py-0.2 rounded-sm uppercase tracking-wider shrink-0 scale-95">RES</span>
-                                          )}
-                                        </span>
-                                        {ignVal > 0 && (
-                                          <span className="text-[9.5px] font-mono tabular-nums text-amber-500 font-semibold">
-                                            Normal {formatCurrency(normVal)} · Ign. +{formatCurrency(ignVal)} · Total {formatCurrency(totVal)}
-                                          </span>
-                                        )}
-                                        {globalPeriod !== 'all' && renderCategoryTrend(val, pastVal, true)}
-                                      </div>
-                                    </div>
-                                    <div className="text-right shrink-0 flex flex-col items-end">
-                                      <span className="font-extrabold text-xs text-rose-500 font-mono">{formatCurrency(val)}</span>
-                                      <span className="text-[10px] text-muted-foreground font-medium font-mono">{percentageOfBilling.toFixed(1)}% do fat.</span>
-                                    </div>
-                                  </div>
-                                  <div className="w-full bg-muted h-1 rounded-full overflow-hidden px-1"><div className={`h-full rounded-full transition-all ${cat === 'Aporte Reserva' ? 'bg-pink-500' : 'bg-rose-500'}`} style={{ width: `${percentageOfGroup}%` }} /></div>
-                                  {catStatuses.length > 0 && <div className="px-1 pt-0.5"><CategoryBudgetBars statuses={catStatuses} formatCurrency={formatCurrency} hideValues={hideValues} compact /></div>}
-                                </div>
-                              );
-                            })}
-                          </div>
-                        )}
+                      <div className="text-right font-mono tabular-nums">
+                        <span className="text-xs font-black text-amber-500 block">{formatCurrency(totalOpSum)}</span>
+                        <span className="text-[9.5px] text-muted-foreground">{opBillingPct.toFixed(1)}% do fat.</span>
                       </div>
                     </div>
-                  );
-                })()
+                    {opEntries.length === 0 ? (
+                      <div className="text-xs text-muted-foreground italic py-2 text-center">
+                        Nenhum gasto operacional no período
+                      </div>
+                    ) : (
+                      <div className="space-y-2.5">{renderExpenseList(opEntries, totalOpSum, 'op')}</div>
+                    )}
+                  </div>
+
+                  <div className="space-y-2.5 rounded-2xl border border-rose-500/20 bg-rose-500/[0.03] p-3">
+                    <div className="flex items-center justify-between gap-2 border-b border-rose-500/15 pb-2">
+                      <div className="flex items-center gap-1.5">
+                        <User className="w-3.5 h-3.5 text-rose-500 shrink-0" />
+                        <span className="text-[11px] font-extrabold uppercase tracking-wider text-rose-500">
+                          Pessoais ({personalEntries.length})
+                        </span>
+                        <span className="text-[10px] font-mono text-muted-foreground">
+                          · {personalSharePct.toFixed(0)}% das saídas
+                        </span>
+                      </div>
+                      <div className="text-right font-mono tabular-nums">
+                        <span className="text-xs font-black text-rose-500 block">{formatCurrency(totalPersonalSum)}</span>
+                        <span className="text-[9.5px] text-muted-foreground">{personalBillingPct.toFixed(1)}% do fat.</span>
+                      </div>
+                    </div>
+                    {personalEntries.length === 0 ? (
+                      <div className="text-xs text-muted-foreground italic py-2 text-center">
+                        Nenhum gasto pessoal no período
+                      </div>
+                    ) : (
+                      <div className="space-y-2.5">{renderExpenseList(personalEntries, totalPersonalSum, 'personal')}</div>
+                    )}
+                  </div>
+                </div>
               )}
             </div>
-          </div>
-        </CardContent>
-      </Card>
-    </div>
+          )}
+        </div>
+      </CardContent>
+    </Card>
   );
 }

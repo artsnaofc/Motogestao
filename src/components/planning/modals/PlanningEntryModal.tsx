@@ -140,7 +140,7 @@ export function PlanningEntryModal({
 }: PlanningEntryModalProps) {
   return (
     <Dialog open={showEntryModal} onOpenChange={setShowEntryModal}>
-      <DialogContent className="max-w-lg rounded-3xl max-h-[92vh] overflow-y-auto">
+      <DialogContent className="sm:max-w-lg rounded-3xl max-h-[92vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="text-lg font-black flex items-center gap-2">
             {entryMode === 'card' ? (

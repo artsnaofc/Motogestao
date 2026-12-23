@@ -81,7 +81,7 @@ export function RescheduleModal({
 
   return (
     <Dialog open={target !== null} onOpenChange={open => !open && !confirming && onClose()}>
-      <DialogContent className="max-w-md rounded-2xl">
+      <DialogContent className="sm:max-w-md rounded-2xl">
         <DialogHeader>
           <DialogTitle className="text-base font-black flex items-center gap-2 text-indigo-600 dark:text-indigo-400">
             <CalendarPlus className="w-5 h-5" />

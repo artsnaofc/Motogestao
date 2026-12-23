@@ -126,7 +126,7 @@ export function PlanningEditModal({
 }: PlanningEditModalProps) {
   return (
     <Dialog open={editingItem !== null} onOpenChange={open => !open && setEditingItem(null)}>
-      <DialogContent className="max-w-md rounded-3xl max-h-[92vh] overflow-y-auto">
+      <DialogContent className="sm:max-w-lg rounded-3xl max-h-[92vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="text-lg font-black flex items-center gap-2">
             <Edit2 className="w-4 h-4 text-primary" />

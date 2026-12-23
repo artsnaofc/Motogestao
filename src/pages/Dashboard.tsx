@@ -18,7 +18,6 @@ import { PassiveIncomeEvolutionChart } from '../components/dashboard/PassiveInco
 import { PersonalExpenseBarConfigDialog } from '../components/dashboard/PersonalExpenseBarConfigDialog';
 import { VacationSimulatorCard } from '../components/dashboard/VacationSimulatorCard';
 import { FutureCashFlowCard } from '../components/dashboard/FutureCashFlowCard';
-import { PlatformReconciliationCard } from '../components/dashboard/PlatformReconciliationCard';
 import { IndicatorHistoryModal, IndicatorType } from '../components/IndicatorHistoryModal';
 import { BudgetLimitsModal } from '../components/BudgetLimitsModal';
 import { DashboardHeader } from '../components/dashboard/DashboardHeader';
@@ -672,17 +671,6 @@ export function Dashboard() {
         chartDataResult={metrics.chartDataResult}
         visibleLines={visibleLines}
         onToggleVisibleLine={handleLegendClick}
-        marginsTrendData={metrics.marginsTrendData}
-        onOpenMarginConfig={() => {
-          setTempOutstanding(String(marginThresholds.outstanding).replace('.', ','));
-          setTempExcellent(String(marginThresholds.excellent).replace('.', ','));
-          setTempHealthy(String(marginThresholds.healthy).replace('.', ','));
-          setTempModerate(String(marginThresholds.moderate).replace('.', ','));
-          setTempAttention(String(marginThresholds.attention).replace('.', ','));
-          setTempIdealOp(String(marginThresholds.idealOp).replace('.', ','));
-          setTempIdealPer(String(marginThresholds.idealPer).replace('.', ','));
-          setShowMarginConfig(true);
-        }}
         kmComparisonData={metrics.kmComparisonData}
         ignoredSummary={metrics.ignoredSummary}
         showIgnoredInCharts={showIgnoredInCharts}
@@ -690,7 +678,6 @@ export function Dashboard() {
         onOpenIgnoredModal={() => setShowIgnoredModal(true)}
         periodLabel={periodLabel}
         onCyclePeriod={cyclePeriod}
-        hideValues={hideValues}
         formatCurrency={formatCurrency}
       />
 
@@ -714,7 +701,7 @@ export function Dashboard() {
         totalWeeklyFrete={metrics.totalWeeklyFrete}
         totalWeeklyGanhos={metrics.totalWeeklyGanhos}
         totalWeeklyGastos={metrics.totalWeeklyGastos}
-        chartTransactionsAdjusted={metrics.chartTransactionsAdjusted}
+        currentPeriodTx={metrics.currentPeriodTx}
         incomeData={metrics.incomeData}
         expensesData={metrics.expensesData}
         incomeByCategory={metrics.incomeByCategory}
@@ -738,16 +725,6 @@ export function Dashboard() {
         hideValues={hideValues}
         formatCurrency={formatCurrency}
         onNavigate={(path) => navigate(path)}
-      />
-
-      <PlatformReconciliationCard
-        userId={dashUserId || 'default'}
-        transactions={transactions}
-        setTransactions={setTransactions}
-        incomeCategories={metrics.reconcilableIncomeCategories}
-        hideValues={hideValues}
-        formatCurrency={formatCurrency}
-        defaultExpanded={false}
       />
 
       <ExecutiveReportModal

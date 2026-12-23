@@ -601,7 +601,7 @@ export function usePlanningData({
     });
 
     const minHorizon = addMonths(new Date(), 12);
-    const viewedHorizon = endOfWeek(endOfMonth(addMonths(currentMonth, 1)), { weekStartsOn: 0 });
+    const viewedHorizon = endOfWeek(endOfMonth(addMonths(currentMonth, 4)), { weekStartsOn: 0 });
     const horizonEnd = viewedHorizon > minHorizon ? viewedHorizon : minHorizon;
     const horizonEndStr = format(horizonEnd, 'yyyy-MM-dd');
 
@@ -1204,6 +1204,10 @@ export function usePlanningData({
             }
           : c
       );
+      const updatedCard = nextCards.find(c => c.id === editingCard.id) || null;
+      if (updatedCard && invoiceInspectCard?.id === editingCard.id) {
+        setInvoiceInspectCard(updatedCard);
+      }
       toast.success('Cartão atualizado!');
     } else {
       const newCard: CreditCardConfig = {
@@ -1239,6 +1243,7 @@ export function usePlanningData({
     planningStorage.saveCards(effectiveUid, nextCards);
     if (filterCardId === cardId) setFilterCardId('all');
     if (selectedCardId === cardId) setSelectedCardId(nextCards[0]?.id || '');
+    if (invoiceInspectCard?.id === cardId) setInvoiceInspectCard(null);
     toast.success('Cartão removido.');
     setDeleteCardTarget(null);
   };
@@ -1247,17 +1252,22 @@ export function usePlanningData({
   const handleOpenNewEntry = (
     mode: 'card' | 'bill' | 'income' = 'card',
     defaultDate?: string,
-    prefillCardId?: string
+    prefillCardId?: string,
+    options?: {
+      preset?: 'spot' | 'installment' | 'subscription';
+      invoiceTarget?: CardInvoiceTarget;
+    }
   ) => {
+    const preset = mode === 'card' ? options?.preset : undefined;
     setEntryMode(mode);
     setEntryDate(defaultDate || selectedDayStr || getTodayLocalDateStr());
     setEntryTime(getCurrentLocalTimeStr());
     setEntryAmount('');
     setAmountInputType('total');
-    setInstallments('1');
+    setInstallments(preset === 'installment' ? '2' : '1');
     setEntryDescription('');
-    setCardRepeatAuto(false);
-    setCardInvoiceTarget('auto');
+    setCardRepeatAuto(preset === 'subscription');
+    setCardInvoiceTarget(mode === 'card' && options?.invoiceTarget ? options.invoiceTarget : 'auto');
     setBillRepeat(false);
     setBillRecurrenceMode('auto');
     setBillFrequency('monthly');
@@ -2455,10 +2465,8 @@ export function usePlanningData({
     }
   };
 
-  const handleSettleInstallmentGroup = (groupId: string) => {
-    const targets = plannedItems.filter(
-      p => p.recurrenceGroupId === groupId && p.paymentStatus === 'pending'
-    );
+  const handleSettleInstallmentItems = (items: NormalizedPlannedItem[], label?: string) => {
+    const targets = items.filter(p => !p.isProjectedRecurring && p.paymentStatus === 'pending');
     if (targets.length === 0) return;
     setPayConfirmDate(getTodayLocalDateStr());
     setPayConfirmTime(getCurrentLocalTimeStr());
@@ -2466,10 +2474,45 @@ export function usePlanningData({
     setPayConfirmTarget({
       mode: 'batch',
       title: `Antecipar / Quitar ${targets.length} Parcela(s) Restante(s)?`,
-      subtitle: 'Todas as parcelas pendentes deste grupo serão marcadas como pagas.',
+      subtitle: label
+        ? `Todas as parcelas pendentes de "${label}" serão marcadas como pagas.`
+        : 'Todas as parcelas pendentes deste grupo serão marcadas como pagas.',
       items: targets,
       successMsg: `${targets.length} parcela(s) quitada(s) com sucesso!`,
     });
+  };
+
+  const handleSettleInstallmentGroup = (groupId: string) => {
+    const targets = plannedItems.filter(
+      p => p.recurrenceGroupId === groupId && p.paymentStatus === 'pending'
+    );
+    handleSettleInstallmentItems(targets);
+  };
+
+  const handleStopRecurringItem = async (item: NormalizedPlannedItem) => {
+    const baseItem = item.projectedFromItem || item;
+    if (!baseItem || baseItem.isProjectedRecurring) return;
+    const gid = baseItem.recurrenceGroupId;
+    const groupTargets = gid
+      ? plannedItems.filter(
+          p =>
+            p.recurrenceGroupId === gid &&
+            (Boolean(p.rawTx?.is_recurring) || isAutoRenewRecurring(p.rawTx))
+        )
+      : [];
+    const targets = groupTargets.length > 0 ? groupTargets : [baseItem];
+    try {
+      for (const target of targets) {
+        if (target.isReserveTx) {
+          await updateReserveTransaction(target.id, { is_recurring: false }, { silent: true });
+        } else {
+          await updateTransaction(target.id, { is_recurring: false }, { silent: true });
+        }
+      }
+      toast.success('Renovação automática encerrada. O histórico foi mantido.');
+    } catch {
+      toast.error('Erro ao encerrar renovação automática.');
+    }
   };
 
   const editingGroupSiblings = useMemo(() => {
@@ -2485,7 +2528,10 @@ export function usePlanningData({
       });
   }, [editingItem, plannedItems]);
 
-  const handleOpenEditItem = (item: NormalizedPlannedItem) => {
+  const handleOpenEditItem = (
+    item: NormalizedPlannedItem,
+    initialScope: 'single' | 'future' | 'all' = 'single'
+  ) => {
     setEditingItem(item);
     setEditAmount(String(item.amount));
     setEditDate(item.dateStr);
@@ -2505,7 +2551,7 @@ export function usePlanningData({
     setEditRecurrenceFrequency((raw.recurrence_frequency as RecurrenceFrequency) || 'monthly');
     setEditInstallmentCount(existingTotal > 1 ? String(existingTotal) : '6');
     setEditInstallmentAmountMode('installment');
-    setEditScope('single');
+    setEditScope(item.recurrenceGroupId ? initialScope : 'single');
 
     setEditUseReserve(item.isReserveTx);
     if (item.isReserveTx && raw.reserve_id) {
@@ -3144,6 +3190,8 @@ export function usePlanningData({
     handleSettleCardInvoice,
     handleConfirmSettleCardInvoice,
     handleSettleInstallmentGroup,
+    handleSettleInstallmentItems,
+    handleStopRecurringItem,
     deleteTargetItem,
     setDeleteTargetItem,
     confirmingDelete,

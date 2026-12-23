@@ -206,7 +206,7 @@ export function PlanningActionModals({
                 onClick={() => deleteTargetItem && handleConfirmDeleteGroup(deleteTargetItem)}
                 className="rounded-xl text-xs font-black bg-rose-600 hover:bg-rose-700 text-white cursor-pointer justify-start"
               >
-                {confirmingDelete ? 'Excluindo...' : 'Excluir todas as parcelas pendentes deste grupo'}
+                {confirmingDelete ? 'Excluindo...' : 'Excluir todo o grupo (todas as parcelas)'}
               </Button>
               <Button
                 type="button"
@@ -247,7 +247,7 @@ export function PlanningActionModals({
         open={duplicateConfirmTarget !== null}
         onOpenChange={open => !open && !confirmingDuplicate && setDuplicateConfirmTarget(null)}
       >
-        <DialogContent className="max-w-md rounded-3xl">
+        <DialogContent className="sm:max-w-md rounded-3xl">
           <DialogHeader>
             <DialogTitle className="text-base font-black flex items-center gap-2 text-primary">
               <Copy className="w-5 h-5" />
@@ -396,7 +396,7 @@ export function PlanningActionModals({
         open={settleInvoiceModal !== null}
         onOpenChange={open => !open && !settlingInvoice && setSettleInvoiceModal(null)}
       >
-        <DialogContent className="max-w-md rounded-3xl">
+        <DialogContent className="sm:max-w-md rounded-3xl">
           <DialogHeader>
             <DialogTitle className="text-base font-black flex items-center gap-2">
               <CheckCircle2 className="w-5 h-5 text-emerald-500" />
@@ -536,7 +536,7 @@ export function PlanningActionModals({
         open={payConfirmTarget !== null}
         onOpenChange={open => !open && !confirmingPay && setPayConfirmTarget(null)}
       >
-        <DialogContent className="max-w-md rounded-3xl">
+        <DialogContent className="sm:max-w-md rounded-3xl">
           <DialogHeader>
             <DialogTitle
               className={`text-base font-black flex items-center gap-2 ${

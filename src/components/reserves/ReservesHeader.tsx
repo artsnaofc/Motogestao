@@ -128,15 +128,15 @@ export function ReservesHeader({
   const hitWeeksCount = evaluatedWeeks.filter((h) => h.isReached).length;
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-3 w-full min-w-0">
       {/* Top Bar: Title and Actions */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-        <div className="flex items-center gap-2.5">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 min-w-0">
+        <div className="flex items-center gap-2.5 min-w-0">
           <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-gradient-to-br from-indigo-500 to-indigo-700 text-white flex items-center justify-center shadow-xs shrink-0">
             <PiggyBank className="w-4 h-4" />
           </div>
-          <div>
-            <div className="flex items-center gap-1.5">
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-1.5 flex-wrap">
               <h1 className="text-lg sm:text-xl font-black tracking-tight text-foreground">
                 Gestão de Reservas
               </h1>
@@ -144,14 +144,14 @@ export function ReservesHeader({
                 · {activeCount} {activeCount === 1 ? 'ativa' : 'ativas'}
               </span>
             </div>
-            <p className="text-[11px] text-muted-foreground font-medium truncate max-w-[280px] sm:max-w-none">
+            <p className="text-[11px] text-muted-foreground font-medium truncate">
               Planejamento de metas, blindagem e aportes automáticos
             </p>
           </div>
         </div>
 
         {/* Action Buttons */}
-        <div className="flex items-center gap-1.5 flex-wrap">
+        <div className="flex items-center gap-1.5 flex-wrap min-w-0">
           {setHideValues && (
             <button
               onClick={() => setHideValues(!hideValues)}
@@ -207,9 +207,9 @@ export function ReservesHeader({
       </div>
 
       {/* KPI Cards Grid */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-3">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-3 w-full min-w-0">
         {/* Total Reservado */}
-        <Card className="relative overflow-hidden border-border/80 bg-gradient-to-br from-card to-muted/20 shadow-2xs p-2.5 sm:p-3.5 text-left flex flex-col justify-between">
+        <Card className="relative overflow-hidden border-border/80 bg-gradient-to-br from-card to-muted/20 shadow-2xs p-2.5 sm:p-3.5 text-left flex flex-col justify-between min-w-0">
           <div className="flex items-center justify-between">
             <span className="text-[10px] sm:text-[11px] font-bold text-muted-foreground uppercase tracking-wider truncate">
               Patrimônio Total
@@ -367,7 +367,7 @@ export function ReservesHeader({
       {/* Meta Semanal Consolidada de Aportes */}
       {onOpenWeeklyGoals && (
         <Card
-          className={`border p-3 text-left transition-all space-y-2.5 ${
+          className={`border p-3 text-left transition-all space-y-2.5 w-full min-w-0 ${
             weeklyDone
               ? 'border-emerald-500/35 bg-gradient-to-r from-emerald-500/10 via-card to-teal-500/5'
               : 'border-indigo-500/25 bg-gradient-to-r from-indigo-500/[0.06] via-card to-violet-500/[0.04]'
@@ -646,8 +646,8 @@ export function ReservesHeader({
       )}
 
       {/* Main Tabs Navigation: Cards vs Histórico */}
-      <div className="flex items-center justify-between border-b border-border/70 pt-1">
-        <div className="flex items-center gap-1">
+      <div className="flex items-center justify-between border-b border-border/70 pt-1 w-full min-w-0 overflow-x-auto">
+        <div className="flex items-center gap-1 min-w-0">
           <button
             onClick={() => setActiveTab('cards')}
             className={`flex items-center gap-1.5 px-3 py-2 text-xs font-bold border-b-2 transition-all cursor-pointer ${

@@ -82,7 +82,7 @@ export function PlanningCardModal({
 
   return (
     <Dialog open={showCardModal} onOpenChange={setShowCardModal}>
-      <DialogContent className="max-w-md rounded-3xl">
+      <DialogContent className="sm:max-w-md rounded-3xl">
         <DialogHeader>
           <DialogTitle className="text-lg font-black flex items-center gap-2">
             <CreditCard className="w-5 h-5 text-purple-500" />

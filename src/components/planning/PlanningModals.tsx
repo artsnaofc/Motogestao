@@ -10,6 +10,7 @@ import { CreditCardBrand, CreditCardConfig, ExpenseBudgetsMap } from '../../lib/
 import type { CardInvoiceTarget, NormalizedPlannedItem } from '../../types/planningCalendar';
 import type { RecurrenceFrequency, Reserve, UserSettings } from '../../types';
 import type { RescheduleChoice } from './RescheduleModal';
+import type { CardEntryPreset } from './cardInvoiceUtils';
 
 export interface PlanningModalsProps {
   // Card modal
@@ -83,7 +84,13 @@ export interface PlanningModalsProps {
   savingEntry: boolean;
   handleSaveEntry: (e: React.FormEvent) => Promise<void>;
   handleOpenNewCard: (fromEntry?: boolean) => void;
-  handleOpenNewEntry: (type: 'card' | 'bill' | 'income', dateStr?: string, cardId?: string) => void;
+  handleOpenEditCard: (card: CreditCardConfig) => void;
+  handleOpenNewEntry: (
+    type: 'card' | 'bill' | 'income',
+    dateStr?: string,
+    cardId?: string,
+    options?: { preset?: CardEntryPreset; invoiceTarget?: CardInvoiceTarget }
+  ) => void;
 
   // Edit modal
   editingItem: NormalizedPlannedItem | null;
@@ -177,7 +184,14 @@ export interface PlanningModalsProps {
   handleSettleCardInvoice: (card: CreditCardConfig) => void;
   handleRequestDuplicateCardInvoice: (card: CreditCardConfig) => void;
   handleTogglePayItem: (item: NormalizedPlannedItem) => void;
-  handleOpenEditItem: (item: NormalizedPlannedItem) => void;
+  handleOpenEditItem: (
+    item: NormalizedPlannedItem,
+    initialScope?: 'single' | 'future' | 'all'
+  ) => void;
+  handleRequestDeleteItem: (item: NormalizedPlannedItem) => void;
+  handleSettleInstallmentItems: (items: NormalizedPlannedItem[], label?: string) => void;
+  handleStopRecurringItem: (item: NormalizedPlannedItem) => Promise<void>;
+  navigateToMonth: (targetMonth: Date, preferredDayStr?: string) => void;
 
   // Budget Modal
   showBudgetModal: boolean;
@@ -198,6 +212,22 @@ export interface PlanningModalsProps {
 }
 
 export function PlanningModals(props: PlanningModalsProps) {
+  const activeInspectCard = props.invoiceInspectCard
+    ? props.cards.find(c => c.id === props.invoiceInspectCard?.id) ?? null
+    : null;
+
+  const isCardSubModalOpen = Boolean(
+    props.showCardModal ||
+      props.showEntryModal ||
+      props.editingItem ||
+      props.deleteTargetItem ||
+      props.deleteCardTarget ||
+      props.settleInvoiceModal ||
+      props.payConfirmTarget ||
+      props.duplicateConfirmTarget ||
+      props.shiftConfirmTarget
+  );
+
   return (
     <>
       <PlanningCardModal
@@ -373,19 +403,30 @@ export function PlanningModals(props: PlanningModalsProps) {
       />
 
       <CardInvoiceModal
-        card={props.invoiceInspectCard}
+        card={activeInspectCard}
+        cards={props.cards}
+        hiddenBySubModal={isCardSubModalOpen}
         currentMonth={props.currentMonth}
         todayStr={props.todayStr}
         items={props.calendarPlannedItems}
-        invoiceStats={props.invoiceInspectCard ? props.cardInvoices[props.invoiceInspectCard.id] : undefined}
+        hideValues={props.hideValues}
         formatCurrency={props.formatCurrency}
         onClose={() => props.setInvoiceInspectCard(null)}
-        onAddPurchase={cardId => props.handleOpenNewEntry('card', undefined, cardId)}
+        onSelectCard={nextCard => props.setInvoiceInspectCard(nextCard)}
+        onChangeMonth={nextMonth => props.navigateToMonth(nextMonth)}
+        onEditCard={props.handleOpenEditCard}
+        onAddEntry={(cardId, preset, invoiceTarget) =>
+          props.handleOpenNewEntry('card', undefined, cardId, { preset, invoiceTarget })
+        }
         onSettleInvoice={props.handleSettleCardInvoice}
         onDuplicateInvoice={props.handleRequestDuplicateCardInvoice}
         onTogglePayItem={props.handleTogglePayItem}
         onRescheduleItem={item => props.setShiftConfirmTarget({ mode: 'single', item })}
+        onDuplicateItem={item => props.setDuplicateConfirmTarget({ mode: 'single', item })}
         onEditItem={props.handleOpenEditItem}
+        onDeleteItem={props.handleRequestDeleteItem}
+        onSettleInstallmentItems={props.handleSettleInstallmentItems}
+        onStopRecurringItem={props.handleStopRecurringItem}
       />
 
       <BudgetLimitsModal

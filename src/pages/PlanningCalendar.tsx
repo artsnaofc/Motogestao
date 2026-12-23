@@ -559,6 +559,7 @@ export function PlanningCalendar() {
         savingEntry={planning.savingEntry}
         handleSaveEntry={planning.handleSaveEntry}
         handleOpenNewCard={planning.handleOpenNewCard}
+        handleOpenEditCard={planning.handleOpenEditCard}
         handleOpenNewEntry={planning.handleOpenNewEntry}
         editingItem={planning.editingItem}
         setEditingItem={planning.setEditingItem}
@@ -644,6 +645,10 @@ export function PlanningCalendar() {
         handleRequestDuplicateCardInvoice={planning.handleRequestDuplicateCardInvoice}
         handleTogglePayItem={planning.handleTogglePayItem}
         handleOpenEditItem={planning.handleOpenEditItem}
+        handleRequestDeleteItem={planning.handleRequestDeleteItem}
+        handleSettleInstallmentItems={planning.handleSettleInstallmentItems}
+        handleStopRecurringItem={planning.handleStopRecurringItem}
+        navigateToMonth={planning.navigateToMonth}
         showBudgetModal={planning.showBudgetModal}
         setShowBudgetModal={planning.setShowBudgetModal}
         budgetModalCategory={planning.budgetModalCategory}
