@@ -6,6 +6,19 @@ interface Props {
   fallback?: ReactNode;
 }
 
+function isStaleReactDispatcherError(error: Error | null): boolean {
+  const msg = `${error?.name || ''} ${error?.message || ''}`.toLowerCase();
+  return (
+    msg.includes("evaluating 'dispatcher.use") ||
+    msg.includes("reading 'usecontext'") ||
+    msg.includes("reading 'usestate'") ||
+    msg.includes("reading 'useeffect'") ||
+    msg.includes("reading 'usememo'") ||
+    msg.includes("reading 'useref'") ||
+    msg.includes('invalid hook call')
+  );
+}
+
 function isModuleImportError(error: Error | null): boolean {
   const msg = `${error?.name || ''} ${error?.message || ''}`.toLowerCase();
   return (
@@ -14,7 +27,8 @@ function isModuleImportError(error: Error | null): boolean {
     msg.includes('error loading dynamically imported module') ||
     msg.includes('loading chunk') ||
     msg.includes('chunkloaderror') ||
-    msg.includes('unable to preload css')
+    msg.includes('unable to preload css') ||
+    isStaleReactDispatcherError(error)
   );
 }
 

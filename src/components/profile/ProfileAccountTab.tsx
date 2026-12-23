@@ -1,19 +1,20 @@
 import React from 'react';
-import { User, Mail, KeyRound, Eye, EyeOff, Save, Loader2 } from 'lucide-react';
-import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card';
+import { Eye, EyeOff, Loader2, Save } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { UserSettings } from '../../types';
 
-export interface ProfileAccountTabProps {
+interface ProfileAccountTabProps {
   settings: UserSettings;
   handleChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
   email: string;
-  setEmail: (email: string) => void;
+  originalEmail: string;
+  initialFullName: string;
+  setEmail: (val: string) => void;
   newPassword: string;
-  setNewPassword: (pwd: string) => void;
+  setNewPassword: (val: string) => void;
   showPassword: boolean;
-  setShowPassword: (show: boolean) => void;
+  setShowPassword: (val: boolean) => void;
   savingAuth: boolean;
   handleUpdateAuth: (e: React.FormEvent) => Promise<void>;
 }
@@ -22,6 +23,8 @@ export function ProfileAccountTab({
   settings,
   handleChange,
   email,
+  originalEmail,
+  initialFullName,
   setEmail,
   newPassword,
   setNewPassword,
@@ -30,105 +33,121 @@ export function ProfileAccountTab({
   savingAuth,
   handleUpdateAuth,
 }: ProfileAccountTabProps) {
+  const emailChanged = email.trim().length > 0 && email.trim() !== originalEmail;
+  const nameChanged = (settings.full_name || '').trim() !== initialFullName.trim();
+  const passwordChanged = newPassword.length > 0;
+  const passwordTooShort = passwordChanged && newPassword.length < 6;
+  const hasChanges = emailChanged || nameChanged || passwordChanged;
+
   return (
-    <Card className="border border-border/80 shadow-sm rounded-2xl overflow-hidden transition-all hover:border-indigo-500/20 bg-card">
-      <CardHeader className="border-b border-border/50 p-5 sm:p-6">
-        <div className="flex items-center gap-3.5">
-          <div className="p-2.5 rounded-xl bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/10">
-            <User className="w-5 h-5" />
-          </div>
-          <div>
-            <CardTitle className="text-base font-black tracking-tight text-foreground">
-              Dados da Conta & Credenciais
-            </CardTitle>
-            <CardDescription className="text-xs text-muted-foreground">
-              Gerencie suas credenciais de acesso e informações básicas de identificação.
-            </CardDescription>
-          </div>
-        </div>
-      </CardHeader>
-      <CardContent className="p-5 sm:p-6 space-y-6">
-        <form onSubmit={handleUpdateAuth} className="space-y-6">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-            <div className="space-y-2">
-              <label className="text-xs font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-2">
-                Nome Completo
-              </label>
-              <div className="relative flex items-center">
-                <div className="absolute left-3.5 text-muted-foreground/80">
-                  <User className="w-4 h-4" />
-                </div>
-                <Input
-                  type="text"
-                  name="full_name"
-                  placeholder="Ex: Arthur Sena"
-                  value={settings.full_name || ''}
-                  onChange={handleChange}
-                  className="h-11 pl-10 rounded-xl font-semibold border-border/80 bg-background focus-visible:ring-indigo-500"
-                />
-              </div>
-            </div>
+    <section className="rounded-2xl border border-border/80 bg-card overflow-hidden">
+      <div className="px-5 py-4 sm:px-6 border-b border-border/60">
+        <h2 className="text-base font-semibold text-foreground">Conta e acesso</h2>
+        <p className="text-xs text-muted-foreground mt-0.5">
+          Atualize seu nome de exibição, e-mail de login ou defina uma nova senha.
+        </p>
+      </div>
 
-            <div className="space-y-2">
-              <label className="text-xs font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-2">
-                Email de Acesso
-              </label>
-              <div className="relative flex items-center">
-                <div className="absolute left-3.5 text-muted-foreground/80">
-                  <Mail className="w-4 h-4" />
-                </div>
-                <Input
-                  type="email"
-                  value={email}
-                  onChange={e => setEmail(e.target.value)}
-                  placeholder="seuemail@exemplo.com"
-                  required
-                  className="h-11 pl-10 rounded-xl font-semibold border-border/80 bg-background focus-visible:ring-indigo-500"
-                />
-              </div>
-            </div>
-          </div>
-
-          <div className="space-y-2">
-            <label className="text-xs font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-2">
-              Nova Senha de Acesso
+      <form onSubmit={handleUpdateAuth} className="p-5 sm:p-6 space-y-5">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="space-y-1.5">
+            <label htmlFor="profile-full-name" className="text-xs font-medium text-foreground block">
+              Nome completo
             </label>
-            <div className="relative flex items-center">
-              <div className="absolute left-3.5 text-muted-foreground/80">
-                <KeyRound className="w-4 h-4" />
-              </div>
-              <Input
-                type={showPassword ? 'text' : 'password'}
-                value={newPassword}
-                onChange={e => setNewPassword(e.target.value)}
-                placeholder="Preencha apenas se desejar redefinir sua senha"
-                className="h-11 pl-10 pr-11 rounded-xl font-semibold border-border/80 bg-background focus-visible:ring-indigo-500"
-              />
-              <button
-                type="button"
-                onClick={() => setShowPassword(!showPassword)}
-                className="absolute right-3.5 text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
-              >
-                {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-              </button>
-            </div>
+            <Input
+              id="profile-full-name"
+              type="text"
+              name="full_name"
+              placeholder="Ex: João Silva"
+              value={settings.full_name || ''}
+              onChange={handleChange}
+              className="h-10 rounded-xl bg-background border-border/80"
+            />
             <p className="text-[11px] text-muted-foreground">
-              Mantenha este campo em branco se não desejar alterar sua senha atual.
+              Exibido na saudação inicial e nos relatórios do aplicativo.
             </p>
           </div>
 
-          <div className="pt-2 flex justify-end">
-            <Button
-              type="submit"
-              disabled={savingAuth}
-              className="h-10 px-5 rounded-xl font-extrabold text-xs uppercase tracking-wider bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm transition-all cursor-pointer flex items-center gap-2"
-            >
-              {savingAuth ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
-              {savingAuth ? 'Atualizando...' : 'Atualizar Credenciais'}
-            </Button>
+          <div className="space-y-1.5">
+            <label htmlFor="profile-email" className="text-xs font-medium text-foreground block">
+              E-mail de acesso
+            </label>
+            <Input
+              id="profile-email"
+              type="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="seu@email.com"
+              className="h-10 rounded-xl bg-background border-border/80"
+            />
+            <p className="text-[11px] text-muted-foreground">
+              {emailChanged
+                ? 'Um link de confirmação será enviado para o novo endereço.'
+                : 'Usado para entrar na sua conta e recuperar sua senha.'}
+            </p>
           </div>
-        </form>
-      </CardContent>
-    </Card>
+        </div>
+
+        <div className="pt-4 border-t border-border/60 space-y-1.5 max-w-md">
+          <label htmlFor="profile-password" className="text-xs font-medium text-foreground block">
+            Nova senha
+          </label>
+          <div className="relative flex items-center">
+            <Input
+              id="profile-password"
+              type={showPassword ? 'text' : 'password'}
+              value={newPassword}
+              onChange={(e) => setNewPassword(e.target.value)}
+              placeholder="Deixe em branco para manter a senha atual"
+              autoComplete="new-password"
+              className="h-10 pr-10 rounded-xl bg-background border-border/80"
+            />
+            <button
+              type="button"
+              onClick={() => setShowPassword(!showPassword)}
+              aria-label={showPassword ? 'Ocultar senha' : 'Mostrar senha'}
+              className="absolute right-2 h-8 w-8 flex items-center justify-center rounded-lg text-muted-foreground hover:text-foreground cursor-pointer"
+            >
+              {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+            </button>
+          </div>
+          <p
+            className={`text-[11px] ${
+              passwordTooShort ? 'text-destructive font-medium' : 'text-muted-foreground'
+            }`}
+          >
+            {passwordTooShort
+              ? 'A senha precisa ter pelo menos 6 caracteres.'
+              : 'Mínimo de 6 caracteres. Preencha apenas se quiser alterar.'}
+          </p>
+        </div>
+
+        <div className="pt-4 border-t border-border/60 flex items-center justify-between gap-3 flex-wrap">
+          <span className="text-xs text-muted-foreground">
+            {hasChanges
+              ? 'Pronto para atualizar seus dados de conta.'
+              : 'Nenhuma alteração pendente nesta seção.'}
+          </span>
+
+          <Button
+            type="submit"
+            disabled={savingAuth || !hasChanges || passwordTooShort}
+            className="h-9 px-4 rounded-xl text-xs font-semibold cursor-pointer"
+          >
+            {savingAuth ? (
+              <>
+                <Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" />
+                Atualizando...
+              </>
+            ) : (
+              <>
+                <Save className="w-3.5 h-3.5 mr-1.5" />
+                Atualizar conta
+              </>
+            )}
+          </Button>
+        </div>
+      </form>
+    </section>
   );
 }

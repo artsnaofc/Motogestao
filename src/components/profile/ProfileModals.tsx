@@ -9,7 +9,7 @@ import {
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { X, Settings } from 'lucide-react';
+import { Loader2, LogOut, Pencil, Trash2 } from 'lucide-react';
 
 interface ProfileModalsProps {
   deleteCategoryConfirm: {
@@ -25,7 +25,12 @@ interface ProfileModalsProps {
   } | null;
   setEditCategoryData: (val: any) => void;
   performEditCategory: () => Promise<void>;
+  savingCategoryAction: boolean;
   transactions: any[];
+  showSignOutConfirm: boolean;
+  setShowSignOutConfirm: (val: boolean) => void;
+  handleSignOut: () => Promise<void>;
+  signingOut: boolean;
 }
 
 export function ProfileModals({
@@ -35,109 +40,218 @@ export function ProfileModals({
   editCategoryData,
   setEditCategoryData,
   performEditCategory,
+  savingCategoryAction,
   transactions,
+  showSignOutConfirm,
+  setShowSignOutConfirm,
+  handleSignOut,
+  signingOut,
 }: ProfileModalsProps) {
+  const deleteAffectedCount = deleteCategoryConfirm
+    ? transactions.filter((t) => t.category === deleteCategoryConfirm.name).length
+    : 0;
+
+  const editAffectedCount = editCategoryData
+    ? transactions.filter((t) => t.category === editCategoryData.oldName).length
+    : 0;
+
   return (
     <>
+      {/* Delete category modal */}
       <Dialog
         open={!!deleteCategoryConfirm}
-        onOpenChange={(val) => !val && setDeleteCategoryConfirm(null)}
+        onOpenChange={(val) => {
+          if (!val && !savingCategoryAction) setDeleteCategoryConfirm(null);
+        }}
       >
-        <DialogContent className="rounded-3xl max-w-md p-6">
+        <DialogContent className="rounded-2xl sm:max-w-md p-6">
           <DialogHeader>
-            <DialogTitle className="text-base font-black flex items-center gap-2 text-rose-600">
-              <X className="w-5 h-5" /> Excluir Categoria?
+            <DialogTitle className="text-base font-semibold flex items-center gap-2 text-destructive">
+              <Trash2 className="w-4 h-4" />
+              Excluir categoria
             </DialogTitle>
-            <DialogDescription className="text-xs space-y-3 pt-2">
-              {deleteCategoryConfirm && (
-                <>
-                  <p>
-                    Você está prestes a excluir a categoria <strong>{deleteCategoryConfirm.name}</strong>.
-                  </p>
-                  {transactions.filter((t) => t.category === deleteCategoryConfirm.name).length > 0 ? (
-                    <p className="text-rose-500 font-bold bg-rose-500/10 p-3 rounded-2xl border border-rose-500/20">
-                      Atenção: Existem{' '}
-                      {transactions.filter((t) => t.category === deleteCategoryConfirm.name).length}{' '}
-                      lançamentos usando esta categoria! Eles serão automaticamente reatribuídos para 'Outros'.
-                    </p>
-                  ) : (
-                    <p className="text-muted-foreground">Nenhum lançamento será afetado por esta exclusão.</p>
-                  )}
-                </>
-              )}
+            <DialogDescription className="text-xs pt-1">
+              {deleteCategoryConfirm
+                ? `Tem certeza que deseja excluir "${deleteCategoryConfirm.name}"?`
+                : 'Confirme a exclusão da categoria.'}
             </DialogDescription>
           </DialogHeader>
-          <DialogFooter className="gap-2 sm:gap-0 pt-3">
+
+          {deleteCategoryConfirm && (
+            <div className="text-xs">
+              {deleteAffectedCount > 0 ? (
+                <div className="rounded-xl border border-destructive/25 bg-destructive/10 px-3.5 py-2.5 text-destructive font-medium">
+                  Existem <span className="tabular-nums font-bold">{deleteAffectedCount}</span>{' '}
+                  lançamento(s) nesta categoria. Eles serão movidos automaticamente para{' '}
+                  <strong>Outros</strong>.
+                </div>
+              ) : (
+                <p className="text-muted-foreground">
+                  Nenhum lançamento será afetado por esta exclusão.
+                </p>
+              )}
+            </div>
+          )}
+
+          <DialogFooter className="gap-2 pt-2">
             <Button
+              type="button"
               variant="outline"
-              className="rounded-xl text-xs font-bold cursor-pointer"
+              size="sm"
+              disabled={savingCategoryAction}
+              className="h-9 px-4 rounded-xl text-xs font-medium cursor-pointer"
               onClick={() => setDeleteCategoryConfirm(null)}
             >
               Cancelar
             </Button>
             <Button
+              type="button"
               variant="destructive"
-              className="rounded-xl text-xs font-bold cursor-pointer"
+              size="sm"
+              disabled={savingCategoryAction}
+              className="h-9 px-4 rounded-xl text-xs font-semibold cursor-pointer"
               onClick={performDeleteCategory}
             >
-              Confirmar Exclusão
+              {savingCategoryAction ? (
+                <>
+                  <Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" />
+                  Excluindo...
+                </>
+              ) : (
+                'Confirmar exclusão'
+              )}
             </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
 
+      {/* Edit category modal */}
       <Dialog
         open={!!editCategoryData}
-        onOpenChange={(val) => !val && setEditCategoryData(null)}
+        onOpenChange={(val) => {
+          if (!val && !savingCategoryAction) setEditCategoryData(null);
+        }}
       >
-        <DialogContent className="rounded-3xl max-w-md p-6">
+        <DialogContent className="rounded-2xl sm:max-w-md p-6">
           <DialogHeader>
-            <DialogTitle className="text-base font-black flex items-center gap-2">
-              <Settings className="w-5 h-5 text-indigo-500" /> Renomear Categoria
+            <DialogTitle className="text-base font-semibold flex items-center gap-2 text-foreground">
+              <Pencil className="w-4 h-4 text-primary" />
+              Renomear categoria
             </DialogTitle>
-            <DialogDescription className="text-xs space-y-3 pt-2">
-              {editCategoryData && (
-                <>
-                  <p>
-                    Insira o novo nome para a categoria <strong>{editCategoryData.oldName}</strong>.
-                  </p>
-                  <Input
-                    autoFocus
-                    value={editCategoryData.newName}
-                    onChange={(e) =>
-                      setEditCategoryData({ ...editCategoryData, newName: e.target.value })
-                    }
-                    placeholder="Novo nome"
-                    className="h-11 rounded-xl font-bold text-sm"
-                    onKeyDown={(e) => e.key === 'Enter' && performEditCategory()}
-                  />
-                  {transactions.filter((t) => t.category === editCategoryData.oldName).length > 0 &&
-                    editCategoryData.newName.trim() !== editCategoryData.oldName && (
-                      <p className="text-indigo-600 dark:text-indigo-400 font-bold text-xs bg-indigo-500/10 p-3 rounded-2xl border border-indigo-500/20">
-                        {
-                          transactions.filter((t) => t.category === editCategoryData.oldName)
-                            .length
-                        }{' '}
-                        lançamentos atuais serão atualizados para o novo nome.
-                      </p>
-                    )}
-                </>
-              )}
+            <DialogDescription className="text-xs pt-1">
+              {editCategoryData
+                ? `Informe o novo nome para "${editCategoryData.oldName}".`
+                : 'Informe o novo nome da categoria.'}
             </DialogDescription>
           </DialogHeader>
-          <DialogFooter className="gap-2 sm:gap-0 pt-3">
+
+          {editCategoryData && (
+            <div className="space-y-3">
+              <Input
+                autoFocus
+                value={editCategoryData.newName}
+                onChange={(e) =>
+                  setEditCategoryData({ ...editCategoryData, newName: e.target.value })
+                }
+                placeholder="Novo nome da categoria"
+                disabled={savingCategoryAction}
+                className="h-10 rounded-xl bg-background border-border/80 text-sm"
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    performEditCategory();
+                  }
+                }}
+              />
+
+              {editAffectedCount > 0 &&
+                editCategoryData.newName.trim() !== editCategoryData.oldName && (
+                  <p className="text-xs text-muted-foreground">
+                    <span className="font-semibold text-foreground tabular-nums">
+                      {editAffectedCount}
+                    </span>{' '}
+                    lançamento(s) atual(is) serão atualizados para o novo nome.
+                  </p>
+                )}
+            </div>
+          )}
+
+          <DialogFooter className="gap-2 pt-2">
             <Button
+              type="button"
               variant="outline"
-              className="rounded-xl text-xs font-bold cursor-pointer"
+              size="sm"
+              disabled={savingCategoryAction}
+              className="h-9 px-4 rounded-xl text-xs font-medium cursor-pointer"
               onClick={() => setEditCategoryData(null)}
             >
               Cancelar
             </Button>
             <Button
-              className="rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white cursor-pointer"
+              type="button"
+              size="sm"
+              disabled={savingCategoryAction || !editCategoryData?.newName.trim()}
+              className="h-9 px-4 rounded-xl text-xs font-semibold cursor-pointer"
               onClick={performEditCategory}
             >
-              Salvar Nome
+              {savingCategoryAction ? (
+                <>
+                  <Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" />
+                  Salvando...
+                </>
+              ) : (
+                'Salvar nome'
+              )}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Sign out confirmation modal */}
+      <Dialog
+        open={showSignOutConfirm}
+        onOpenChange={(val) => {
+          if (!val && !signingOut) setShowSignOutConfirm(false);
+        }}
+      >
+        <DialogContent className="rounded-2xl sm:max-w-md p-6">
+          <DialogHeader>
+            <DialogTitle className="text-base font-semibold flex items-center gap-2 text-foreground">
+              <LogOut className="w-4 h-4 text-destructive" />
+              Sair da conta
+            </DialogTitle>
+            <DialogDescription className="text-xs pt-1">
+              Sua sessão será encerrada neste dispositivo. Seus dados sincronizados continuam seguros na sua conta.
+            </DialogDescription>
+          </DialogHeader>
+
+          <DialogFooter className="gap-2 pt-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={signingOut}
+              className="h-9 px-4 rounded-xl text-xs font-medium cursor-pointer"
+              onClick={() => setShowSignOutConfirm(false)}
+            >
+              Cancelar
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              size="sm"
+              disabled={signingOut}
+              className="h-9 px-4 rounded-xl text-xs font-semibold cursor-pointer"
+              onClick={handleSignOut}
+            >
+              {signingOut ? (
+                <>
+                  <Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" />
+                  Saindo...
+                </>
+              ) : (
+                'Sair agora'
+              )}
             </Button>
           </DialogFooter>
         </DialogContent>

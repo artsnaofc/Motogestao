@@ -1,227 +1,177 @@
 import React from 'react';
 import {
-  Fingerprint,
   User,
+  Fingerprint,
   Sliders,
   Bike,
   Pizza,
   Landmark,
   ChevronRight,
+  ArrowUpRight,
 } from 'lucide-react';
 import { UserSettings } from '../../types';
+import { ProfileTabId } from '../../hooks/useProfileSettings';
 
-export interface ProfileOverviewTabProps {
-  setActiveTab: (tab: any) => void;
-  bioLabel: { name: string; type: string };
-  bioConfigured: boolean;
-  bioSupported: boolean;
+interface ProfileOverviewTabProps {
   settings: UserSettings;
   email: string;
-  incomeCategories: string[];
-  operationalCategories: string[];
-  personalCategories: string[];
+  bioConfigured: boolean;
+  bioLabel: { name: string; type: string };
+  incomeCategoriesCount: number;
+  operationalCategoriesCount: number;
+  personalCategoriesCount: number;
+  categoriesWithKmCount: number;
+  activeVehicle: any;
   activeConsumption: number;
   costPer100Km: number;
+  defaultReserveName?: string;
+  isDirty: boolean;
+  onSelectTab: (tab: ProfileTabId) => void;
+  onNavigate: (path: string) => void;
 }
 
+const formatBRL = (value: number) =>
+  value.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+
 export function ProfileOverviewTab({
-  setActiveTab,
-  bioLabel,
-  bioConfigured,
-  bioSupported,
   settings,
   email,
-  incomeCategories,
-  operationalCategories,
-  personalCategories,
+  bioConfigured,
+  bioLabel,
+  incomeCategoriesCount,
+  operationalCategoriesCount,
+  personalCategoriesCount,
+  categoriesWithKmCount,
+  activeVehicle,
   activeConsumption,
   costPer100Km,
+  defaultReserveName,
+  isDirty,
+  onSelectTab,
+  onNavigate,
 }: ProfileOverviewTabProps) {
+  const totalCategories =
+    incomeCategoriesCount + operationalCategoriesCount + personalCategoriesCount;
+
+  const providerLabels: Record<string, string> = {
+    auto: 'Multi-fonte automático',
+    yahoo: 'Yahoo Finance B3',
+    mfinance: 'mFinance',
+    brapi: 'Brapi API',
+    hgbrasil: 'HG Brasil',
+  };
+
+  const sections: Array<{
+    id: ProfileTabId;
+    title: string;
+    icon: React.ElementType;
+    primary: string;
+    secondary: string;
+  }> = [
+    {
+      id: 'account',
+      title: 'Conta e acesso',
+      icon: User,
+      primary: settings.full_name?.trim() || 'Nome não informado',
+      secondary: email || 'Sem e-mail vinculado',
+    },
+    {
+      id: 'security',
+      title: 'Segurança e biometria',
+      icon: Fingerprint,
+      primary: bioConfigured ? `${bioLabel.name} ativo` : `${bioLabel.name} desativado`,
+      secondary: bioConfigured
+        ? 'Proteção biométrica habilitada neste dispositivo'
+        : 'Ative para desbloqueio rápido e seguro',
+    },
+    {
+      id: 'categories',
+      title: 'Categorias e odômetro',
+      icon: Sliders,
+      primary: `${totalCategories} categorias`,
+      secondary: `${incomeCategoriesCount} ganhos · ${operationalCategoriesCount} operacionais · ${personalCategoriesCount} pessoais · ${categoriesWithKmCount} com KM`,
+    },
+    {
+      id: 'vehicle',
+      title: 'Veículo e combustível',
+      icon: Bike,
+      primary: activeVehicle
+        ? activeVehicle.nickname || `${activeVehicle.brand} ${activeVehicle.model}`
+        : 'Nenhum veículo padrão',
+      secondary:
+        activeConsumption > 0
+          ? `${activeConsumption.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} km/L · ${formatBRL(Number(settings.fuel_price) || 0)}/L · ${formatBRL(costPer100Km)} a cada 100 km`
+          : `Combustível de referência: ${formatBRL(Number(settings.fuel_price) || 0)}/L`,
+    },
+    {
+      id: 'pizzaria',
+      title: 'Acerto pizzaria',
+      icon: Pizza,
+      primary: `${formatBRL(Number(settings.pizzaria_base_rate) || 0)} base`,
+      secondary: `Até ${Number(settings.pizzaria_base_deliveries) || 0} entregas · ${formatBRL(Number(settings.pizzaria_delivery_rate) || 0)}/entrega acima da base`,
+    },
+    {
+      id: 'financial',
+      title: 'Banca e cotações',
+      icon: Landmark,
+      primary: formatBRL(Number(settings.initial_balance) || 0),
+      secondary: `${defaultReserveName ? `Reserva: ${defaultReserveName}` : 'Banca principal'} · ${providerLabels[settings.quote_provider || 'auto'] || 'Multi-fonte automático'}`,
+    },
+  ];
+
   return (
-    <div className="grid grid-cols-1 md:grid-cols-2 gap-5 animate-in fade-in duration-300">
-      {/* CARD 0: SEGURANÇA & BIOMETRIA */}
-      <div
-        onClick={() => setActiveTab('security')}
-        className="group p-5 rounded-2xl border border-border/80 bg-card hover:border-indigo-500/40 hover:shadow-md transition-all cursor-pointer flex flex-col justify-between gap-4"
-      >
-        <div className="flex items-start justify-between">
-          <div className="flex items-center gap-3">
-            <div className="p-2.5 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 group-hover:bg-emerald-500/20 transition-colors">
-              <Fingerprint className="w-5 h-5" />
-            </div>
-            <div>
-              <h3 className="text-sm font-black text-foreground">Segurança & Biometria</h3>
-              <p className="text-[11px] text-muted-foreground">{bioLabel.name} e bloqueio de tela</p>
-            </div>
-          </div>
-          <ChevronRight className="w-4 h-4 text-muted-foreground group-hover:text-foreground transition-colors" />
+    <div className="space-y-4">
+      <div className="flex items-center justify-between gap-3 px-0.5">
+        <div>
+          <h2 className="text-base font-semibold text-foreground">Resumo das configurações</h2>
+          <p className="text-xs text-muted-foreground">
+            {isDirty
+              ? 'Você tem alterações pendentes. Salve na barra inferior para aplicar.'
+              : 'Selecione qualquer seção abaixo para revisar ou ajustar suas preferências.'}
+          </p>
         </div>
-        <div className="pt-2 border-t border-border/50 flex items-center justify-between text-xs text-muted-foreground">
-          <div>
-            Status:{' '}
-            <strong
-              className={
-                bioConfigured
-                  ? 'text-emerald-600 dark:text-emerald-400 font-bold'
-                  : 'text-amber-600 dark:text-amber-400 font-bold'
-              }
+
+        <button
+          type="button"
+          onClick={() => onNavigate('/freight?tab=vehicles')}
+          className="hidden sm:inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline cursor-pointer shrink-0"
+        >
+          Abrir garagem
+          <ArrowUpRight className="w-3.5 h-3.5" />
+        </button>
+      </div>
+
+      <div className="rounded-2xl border border-border/80 bg-card overflow-hidden divide-y divide-border/60">
+        {sections.map((section) => {
+          const Icon = section.icon;
+          return (
+            <button
+              key={section.id}
+              type="button"
+              onClick={() => onSelectTab(section.id)}
+              className="w-full px-5 py-4 flex items-center justify-between gap-4 text-left hover:bg-muted/40 transition-colors cursor-pointer group"
             >
-              {bioConfigured ? 'Ativo neste Aparelho' : 'Desativado'}
-            </strong>
-          </div>
-          <div className="text-right">
-            Sensor: <strong className="text-foreground">{bioSupported ? 'Disponível' : 'Indisponível'}</strong>
-          </div>
-        </div>
-      </div>
+              <div className="flex items-start gap-3.5 min-w-0">
+                <div className="mt-0.5 h-9 w-9 rounded-xl bg-muted/70 text-foreground/80 flex items-center justify-center shrink-0 group-hover:bg-primary/10 group-hover:text-primary transition-colors">
+                  <Icon className="w-4 h-4" />
+                </div>
+                <div className="min-w-0 space-y-0.5">
+                  <div className="text-xs font-medium text-muted-foreground">
+                    {section.title}
+                  </div>
+                  <div className="text-sm font-semibold text-foreground tabular-nums truncate">
+                    {section.primary}
+                  </div>
+                  <div className="text-xs text-muted-foreground truncate">
+                    {section.secondary}
+                  </div>
+                </div>
+              </div>
 
-      {/* CARD 1: CONTA & LOGIN */}
-      <div
-        onClick={() => setActiveTab('account')}
-        className="group p-5 rounded-2xl border border-border/80 bg-card hover:border-indigo-500/40 hover:shadow-md transition-all cursor-pointer flex flex-col justify-between gap-4"
-      >
-        <div className="flex items-start justify-between">
-          <div className="flex items-center gap-3">
-            <div className="p-2.5 rounded-xl bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 group-hover:bg-indigo-500/20 transition-colors">
-              <User className="w-5 h-5" />
-            </div>
-            <div>
-              <h3 className="text-sm font-black text-foreground">Conta & Credenciais</h3>
-              <p className="text-[11px] text-muted-foreground">Nome, email e senha de acesso</p>
-            </div>
-          </div>
-          <ChevronRight className="w-4 h-4 text-muted-foreground group-hover:text-foreground transition-colors" />
-        </div>
-        <div className="pt-2 border-t border-border/50 text-xs text-muted-foreground space-y-1">
-          <div>
-            Nome: <strong className="text-foreground">{settings.full_name || 'Não informado'}</strong>
-          </div>
-          <div>
-            Email: <strong className="text-foreground">{email}</strong>
-          </div>
-        </div>
-      </div>
-
-      {/* CARD 2: CATEGORIAS */}
-      <div
-        onClick={() => setActiveTab('categories')}
-        className="group p-5 rounded-2xl border border-border/80 bg-card hover:border-indigo-500/40 hover:shadow-md transition-all cursor-pointer flex flex-col justify-between gap-4"
-      >
-        <div className="flex items-start justify-between">
-          <div className="flex items-center gap-3">
-            <div className="p-2.5 rounded-xl bg-violet-500/10 text-violet-600 dark:text-violet-400 group-hover:bg-violet-500/20 transition-colors">
-              <Sliders className="w-5 h-5" />
-            </div>
-            <div>
-              <h3 className="text-sm font-black text-foreground">Categorias de Lançamentos</h3>
-              <p className="text-[11px] text-muted-foreground">Personalização e regras de KM</p>
-            </div>
-          </div>
-          <ChevronRight className="w-4 h-4 text-muted-foreground group-hover:text-foreground transition-colors" />
-        </div>
-        <div className="pt-2 border-t border-border/50 grid grid-cols-3 gap-2 text-center text-[10px]">
-          <div className="bg-emerald-500/5 p-1.5 rounded-lg border border-emerald-500/10">
-            <span className="text-emerald-600 dark:text-emerald-400 font-extrabold block">Ganhos</span>
-            <strong className="text-foreground text-sm">{incomeCategories.length}</strong>
-          </div>
-          <div className="bg-amber-500/5 p-1.5 rounded-lg border border-amber-500/10">
-            <span className="text-amber-600 dark:text-amber-400 font-extrabold block">Operac.</span>
-            <strong className="text-foreground text-sm">{operationalCategories.length}</strong>
-          </div>
-          <div className="bg-rose-500/5 p-1.5 rounded-lg border border-rose-500/10">
-            <span className="text-rose-600 dark:text-rose-400 font-extrabold block">Pessoais</span>
-            <strong className="text-foreground text-sm">{personalCategories.length}</strong>
-          </div>
-        </div>
-      </div>
-
-      {/* CARD 3: VEÍCULO & COMBUSTÍVEL */}
-      <div
-        onClick={() => setActiveTab('vehicle')}
-        className="group p-5 rounded-2xl border border-border/80 bg-card hover:border-indigo-500/40 hover:shadow-md transition-all cursor-pointer flex flex-col justify-between gap-4"
-      >
-        <div className="flex items-start justify-between">
-          <div className="flex items-center gap-3">
-            <div className="p-2.5 rounded-xl bg-amber-500/10 text-amber-600 dark:text-amber-400 group-hover:bg-amber-500/20 transition-colors">
-              <Bike className="w-5 h-5" />
-            </div>
-            <div>
-              <h3 className="text-sm font-black text-foreground">Veículo & Autonomia</h3>
-              <p className="text-[11px] text-muted-foreground">Consumo de combustível e custos por KM</p>
-            </div>
-          </div>
-          <ChevronRight className="w-4 h-4 text-muted-foreground group-hover:text-foreground transition-colors" />
-        </div>
-        <div className="pt-2 border-t border-border/50 flex items-center justify-between text-xs text-muted-foreground">
-          <div>
-            Consumo: <strong className="text-foreground">{activeConsumption} km/L</strong>
-          </div>
-          <div className="text-right">
-            R$ / 100 KM:{' '}
-            <strong className="text-amber-600 dark:text-amber-400 font-bold">
-              R$ {costPer100Km.toFixed(2)}
-            </strong>
-          </div>
-        </div>
-      </div>
-
-      {/* CARD 4: PIZZARIA & DIÁRIAS */}
-      <div
-        onClick={() => setActiveTab('pizzaria')}
-        className="group p-5 rounded-2xl border border-border/80 bg-card hover:border-indigo-500/40 hover:shadow-md transition-all cursor-pointer flex flex-col justify-between gap-4"
-      >
-        <div className="flex items-start justify-between">
-          <div className="flex items-center gap-3">
-            <div className="p-2.5 rounded-xl bg-rose-500/10 text-rose-600 dark:text-rose-400 group-hover:bg-rose-500/20 transition-colors">
-              <Pizza className="w-5 h-5" />
-            </div>
-            <div>
-              <h3 className="text-sm font-black text-foreground">Diárias & Pizzarias</h3>
-              <p className="text-[11px] text-muted-foreground">Acerto de taxas de entrega e diárias bases</p>
-            </div>
-          </div>
-          <ChevronRight className="w-4 h-4 text-muted-foreground group-hover:text-foreground transition-colors" />
-        </div>
-        <div className="pt-2 border-t border-border/50 flex items-center justify-between text-xs text-muted-foreground">
-          <div>
-            Entregas Base: <strong className="text-foreground">{settings.pizzaria_base_deliveries}</strong>
-          </div>
-          <div className="text-right">
-            Diária Base:{' '}
-            <strong className="text-foreground">R$ {Number(settings.pizzaria_base_rate).toFixed(2)}</strong>
-          </div>
-        </div>
-      </div>
-
-      {/* CARD 5: BANCA & MERCADO */}
-      <div
-        onClick={() => setActiveTab('financial')}
-        className="group p-5 rounded-2xl border border-border/80 bg-card hover:border-indigo-500/40 hover:shadow-md transition-all cursor-pointer flex flex-col justify-between gap-4"
-      >
-        <div className="flex items-start justify-between">
-          <div className="flex items-center gap-3">
-            <div className="p-2.5 rounded-xl bg-blue-500/10 text-blue-600 dark:text-blue-400 group-hover:bg-blue-500/20 transition-colors">
-              <Landmark className="w-5 h-5" />
-            </div>
-            <div>
-              <h3 className="text-sm font-black text-foreground">Banca & Provedor de Mercado</h3>
-              <p className="text-[11px] text-muted-foreground">Saldo inicial, reservas e cotações B3</p>
-            </div>
-          </div>
-          <ChevronRight className="w-4 h-4 text-muted-foreground group-hover:text-foreground transition-colors" />
-        </div>
-        <div className="pt-2 border-t border-border/50 flex items-center justify-between text-xs text-muted-foreground">
-          <div>
-            Saldo Inicial:{' '}
-            <strong className="text-foreground">R$ {Number(settings.initial_balance || 0).toFixed(2)}</strong>
-          </div>
-          <div className="text-right">
-            Cotações:{' '}
-            <strong className="text-cyan-600 dark:text-cyan-400 uppercase font-bold">
-              {settings.quote_provider || 'auto'}
-            </strong>
-          </div>
-        </div>
+              <ChevronRight className="w-4 h-4 text-muted-foreground/60 group-hover:text-foreground group-hover:translate-x-0.5 transition-all shrink-0" />
+            </button>
+          );
+        })}
       </div>
     </div>
   );

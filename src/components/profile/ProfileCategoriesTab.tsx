@@ -1,16 +1,14 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
-  Sliders,
-  TrendingUp,
-  Bike,
-  Heart,
   Plus,
   ChevronUp,
   ChevronDown,
-  Settings,
-  X,
+  Pencil,
+  Trash2,
+  Lock,
   Check,
   Car,
+  Bike,
   Package,
   Utensils,
   Fuel,
@@ -20,6 +18,7 @@ import {
   Landmark,
   Briefcase,
   Zap,
+  Heart,
   Camera,
   Gift,
   Coffee,
@@ -36,6 +35,7 @@ import {
   CreditCard,
   ShoppingCart,
   Home,
+  Settings,
   Scissors,
   Music,
   Video,
@@ -57,11 +57,12 @@ import {
   Clock,
   Calendar,
   Filter,
+  Gauge,
 } from 'lucide-react';
-import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { isCategoryProtected } from '../../hooks/useProfileSettings';
 
 export const AVAILABLE_ICONS = [
   { name: 'Bike', icon: Bike },
@@ -116,9 +117,34 @@ export const AVAILABLE_ICONS = [
   { name: 'Filter', icon: Filter },
 ];
 
-export const getIconByName = (name?: string) => {
-  const found = AVAILABLE_ICONS.find(i => i.name === name);
-  return found ? found.icon : Landmark;
+function inferIconName(categoryName?: string): string {
+  const n = (categoryName || '').toLowerCase();
+  if (!n) return 'Landmark';
+  if (n.includes('combust') || n.includes('gasol') || n.includes('etanol')) return 'Fuel';
+  if (n.includes('pizza')) return 'Pizza';
+  if (n.includes('manut') || n.includes('oficina') || n.includes('revis') || n.includes('óleo') || n.includes('oleo')) return 'Wrench';
+  if (n.includes('pedág') || n.includes('pedag')) return 'MapPin';
+  if (n.includes('ifood') || n.includes('uber') || n.includes('99') || n.includes('moto') || n.includes('entrega')) return 'Bike';
+  if (n.includes('frete') || n.includes('carro')) return 'Truck';
+  if (n.includes('gorjeta') || n.includes('bônus') || n.includes('bonus')) return 'DollarSign';
+  if (n.includes('aliment') || n.includes('lanche') || n.includes('restaur') || n.includes('comida')) return 'Utensils';
+  if (n.includes('internet') || n.includes('plano') || n.includes('wi-fi') || n.includes('wifi')) return 'Wifi';
+  if (n.includes('celular') || n.includes('telefone')) return 'Phone';
+  if (n.includes('equip') || n.includes('capacete') || n.includes('bag')) return 'Shield';
+  if (n.includes('mercado') || n.includes('compra')) return 'ShoppingCart';
+  if (n.includes('casa') || n.includes('aluguel') || n.includes('moradia')) return 'Home';
+  if (n.includes('saúde') || n.includes('saude') || n.includes('farm') || n.includes('medic')) return 'Hospital';
+  if (n.includes('particular')) return 'Briefcase';
+  return 'Landmark';
+}
+
+export const getIconByName = (name?: string, categoryName?: string) => {
+  if (name) {
+    const found = AVAILABLE_ICONS.find((i) => i.name === name);
+    if (found) return found.icon;
+  }
+  const inferred = inferIconName(categoryName);
+  return AVAILABLE_ICONS.find((i) => i.name === inferred)?.icon || Landmark;
 };
 
 export interface ProfileCategoriesTabProps {
@@ -134,11 +160,234 @@ export interface ProfileCategoriesTabProps {
   newPersonalCat: string;
   setNewPersonalCat: (cat: string) => void;
   addCategory: (type: 'income' | 'personal' | 'operational') => void;
-  moveCategory: (type: 'income' | 'personal' | 'operational', index: number, direction: 'up' | 'down') => void;
+  moveCategory: (
+    type: 'income' | 'personal' | 'operational',
+    index: number,
+    direction: 'up' | 'down'
+  ) => void;
   confirmEditCategory: (type: 'income' | 'personal' | 'operational', cat: string) => void;
   confirmRemoveCategory: (type: 'income' | 'personal' | 'operational', cat: string) => void;
   handleUpdateIcon: (cat: string, iconName: string) => void;
   toggleCategoryKm: (cat: string) => void;
+}
+
+interface CategorySectionProps {
+  type: 'income' | 'operational' | 'personal';
+  title: string;
+  description: string;
+  categories: string[];
+  newValue: string;
+  setNewValue: (val: string) => void;
+  placeholder: string;
+  categoryIcons: Record<string, string>;
+  categoriesWithKm: string[];
+  addCategory: (type: 'income' | 'personal' | 'operational') => void;
+  moveCategory: (
+    type: 'income' | 'personal' | 'operational',
+    index: number,
+    direction: 'up' | 'down'
+  ) => void;
+  confirmEditCategory: (type: 'income' | 'personal' | 'operational', cat: string) => void;
+  confirmRemoveCategory: (type: 'income' | 'personal' | 'operational', cat: string) => void;
+  handleUpdateIcon: (cat: string, iconName: string) => void;
+  toggleCategoryKm: (cat: string) => void;
+}
+
+function CategorySection({
+  type,
+  title,
+  description,
+  categories,
+  newValue,
+  setNewValue,
+  placeholder,
+  categoryIcons,
+  categoriesWithKm,
+  addCategory,
+  moveCategory,
+  confirmEditCategory,
+  confirmRemoveCategory,
+  handleUpdateIcon,
+  toggleCategoryKm,
+}: CategorySectionProps) {
+  const [openIconFor, setOpenIconFor] = useState<string | null>(null);
+
+  return (
+    <div className="p-5 sm:p-6 space-y-4">
+      <div className="flex items-baseline justify-between gap-2 flex-wrap">
+        <div>
+          <h3 className="text-sm font-semibold text-foreground">
+            {title}
+            <span className="ml-2 text-xs font-normal text-muted-foreground tabular-nums">
+              {categories.length}
+            </span>
+          </h3>
+          <p className="text-xs text-muted-foreground mt-0.5">{description}</p>
+        </div>
+      </div>
+
+      {/* Add new category */}
+      <div className="flex items-center gap-2">
+        <Input
+          value={newValue}
+          onChange={(e) => setNewValue(e.target.value)}
+          placeholder={placeholder}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault();
+              addCategory(type);
+            }
+          }}
+          className="h-9 rounded-xl bg-background border-border/80 text-xs"
+        />
+        <Button
+          type="button"
+          size="sm"
+          onClick={() => addCategory(type)}
+          disabled={!newValue.trim()}
+          className="h-9 px-3.5 rounded-xl text-xs font-medium shrink-0 cursor-pointer"
+        >
+          <Plus className="w-3.5 h-3.5 mr-1" />
+          Adicionar
+        </Button>
+      </div>
+
+      {/* Hairline list of categories */}
+      {categories.length === 0 ? (
+        <p className="text-xs text-muted-foreground py-3">Nenhuma categoria cadastrada.</p>
+      ) : (
+        <div className="rounded-xl border border-border/70 divide-y divide-border/50 overflow-hidden bg-background/40">
+          {categories.map((cat, idx) => {
+            const Icon = getIconByName(categoryIcons[cat], cat);
+            const protectedCat = isCategoryProtected(type, cat);
+            const usesKm = categoriesWithKm.includes(cat);
+
+            return (
+              <div
+                key={`${type}-${cat}`}
+                className="px-3 py-2.5 flex items-center justify-between gap-2 hover:bg-muted/30 transition-colors"
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <Popover
+                    open={openIconFor === cat}
+                    onOpenChange={(open) => setOpenIconFor(open ? cat : null)}
+                  >
+                    <PopoverTrigger
+                      type="button"
+                      title="Alterar ícone"
+                      aria-label={`Alterar ícone de ${cat}`}
+                      className="h-8 w-8 rounded-lg bg-muted/70 hover:bg-primary/10 hover:text-primary text-foreground/80 flex items-center justify-center shrink-0 transition-colors cursor-pointer"
+                    >
+                      <Icon className="w-4 h-4" />
+                    </PopoverTrigger>
+                    <PopoverContent className="w-64 p-3 rounded-2xl" align="start">
+                      <p className="text-xs font-medium text-muted-foreground mb-2">
+                        Escolher ícone para {cat}
+                      </p>
+                      <div className="grid grid-cols-6 gap-1 max-h-48 overflow-y-auto">
+                        {AVAILABLE_ICONS.map((item) => {
+                          const ItemIcon = item.icon;
+                          const isCurrent = categoryIcons[cat] === item.name;
+                          return (
+                            <button
+                              key={item.name}
+                              type="button"
+                              title={item.name}
+                              onClick={() => {
+                                handleUpdateIcon(cat, item.name);
+                                setOpenIconFor(null);
+                              }}
+                              className={`h-8 w-8 rounded-lg flex items-center justify-center transition-colors cursor-pointer ${
+                                isCurrent
+                                  ? 'bg-primary text-primary-foreground'
+                                  : 'hover:bg-muted text-foreground/80'
+                              }`}
+                            >
+                              <ItemIcon className="w-4 h-4" />
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </PopoverContent>
+                  </Popover>
+
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <span className="text-sm font-medium text-foreground truncate">{cat}</span>
+                      {protectedCat && (
+                        <Lock
+                          className="w-3 h-3 text-muted-foreground/70 shrink-0"
+                          aria-label="Categoria essencial do sistema"
+                        />
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-0.5 shrink-0">
+                  {type === 'income' && (
+                    <button
+                      type="button"
+                      onClick={() => toggleCategoryKm(cat)}
+                      title={usesKm ? 'Remover campo de KM' : 'Exigir campo de KM'}
+                      className={`h-7 px-2 rounded-lg text-[11px] font-medium mr-1 inline-flex items-center gap-1 transition-colors cursor-pointer ${
+                        usesKm
+                          ? 'bg-primary/10 text-primary'
+                          : 'text-muted-foreground hover:bg-muted hover:text-foreground'
+                      }`}
+                    >
+                      <Gauge className="w-3 h-3" />
+                      KM
+                    </button>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={() => moveCategory(type, idx, 'up')}
+                    disabled={idx === 0}
+                    aria-label={`Mover ${cat} para cima`}
+                    className="h-8 w-8 rounded-lg flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-muted disabled:opacity-30 cursor-pointer disabled:cursor-default"
+                  >
+                    <ChevronUp className="w-4 h-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => moveCategory(type, idx, 'down')}
+                    disabled={idx === categories.length - 1}
+                    aria-label={`Mover ${cat} para baixo`}
+                    className="h-8 w-8 rounded-lg flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-muted disabled:opacity-30 cursor-pointer disabled:cursor-default"
+                  >
+                    <ChevronDown className="w-4 h-4" />
+                  </button>
+
+                  {!protectedCat && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => confirmEditCategory(type, cat)}
+                        aria-label={`Renomear ${cat}`}
+                        className="h-8 w-8 rounded-lg flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-muted cursor-pointer"
+                      >
+                        <Pencil className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => confirmRemoveCategory(type, cat)}
+                        aria-label={`Excluir ${cat}`}
+                        className="h-8 w-8 rounded-lg flex items-center justify-center text-muted-foreground hover:text-destructive hover:bg-destructive/10 cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
 }
 
 export function ProfileCategoriesTab({
@@ -161,442 +410,97 @@ export function ProfileCategoriesTab({
   toggleCategoryKm,
 }: ProfileCategoriesTabProps) {
   return (
-    <Card className="border border-border/80 shadow-sm rounded-2xl overflow-hidden transition-all hover:border-indigo-500/20 bg-card">
-      <CardHeader className="border-b border-border/50 p-5 sm:p-6">
-        <div className="flex items-center gap-3.5">
-          <div className="p-2.5 rounded-xl bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/10">
-            <Sliders className="w-5 h-5" />
-          </div>
-          <div>
-            <CardTitle className="text-base font-black tracking-tight text-foreground">
-              Gerenciamento de Categorias & Odômetro
-            </CardTitle>
-            <CardDescription className="text-xs text-muted-foreground">
-              Personalize os nomes, ícones, ordem de exibição e controle quais categorias exigem campos de quilometragem.
-            </CardDescription>
-          </div>
+    <section className="rounded-2xl border border-border/80 bg-card overflow-hidden divide-y divide-border/60">
+      <div className="px-5 py-4 sm:px-6">
+        <h2 className="text-base font-semibold text-foreground">Categorias e odômetro</h2>
+        <p className="text-xs text-muted-foreground mt-0.5">
+          Personalize nomes, ícones, ordem de exibição e marque quais ganhos pedem quilometragem inicial e final.
+        </p>
+      </div>
+
+      <CategorySection
+        type="income"
+        title="Ganhos"
+        description="Fontes de renda e plataformas exibidas nos lançamentos de entrada."
+        categories={incomeCategories}
+        newValue={newIncomeCat}
+        setNewValue={setNewIncomeCat}
+        placeholder="Nova categoria de ganho"
+        categoryIcons={categoryIcons}
+        categoriesWithKm={categoriesWithKm}
+        addCategory={addCategory}
+        moveCategory={moveCategory}
+        confirmEditCategory={confirmEditCategory}
+        confirmRemoveCategory={confirmRemoveCategory}
+        handleUpdateIcon={handleUpdateIcon}
+        toggleCategoryKm={toggleCategoryKm}
+      />
+
+      <CategorySection
+        type="operational"
+        title="Despesas operacionais"
+        description="Custos diretamente ligados ao trabalho e ao veículo."
+        categories={operationalCategories}
+        newValue={newOperationalCat}
+        setNewValue={setNewOperationalCat}
+        placeholder="Nova despesa operacional"
+        categoryIcons={categoryIcons}
+        categoriesWithKm={categoriesWithKm}
+        addCategory={addCategory}
+        moveCategory={moveCategory}
+        confirmEditCategory={confirmEditCategory}
+        confirmRemoveCategory={confirmRemoveCategory}
+        handleUpdateIcon={handleUpdateIcon}
+        toggleCategoryKm={toggleCategoryKm}
+      />
+
+      <CategorySection
+        type="personal"
+        title="Despesas pessoais"
+        description="Gastos do dia a dia fora da operação do veículo."
+        categories={personalCategories}
+        newValue={newPersonalCat}
+        setNewValue={setNewPersonalCat}
+        placeholder="Nova despesa pessoal"
+        categoryIcons={categoryIcons}
+        categoriesWithKm={categoriesWithKm}
+        addCategory={addCategory}
+        moveCategory={moveCategory}
+        confirmEditCategory={confirmEditCategory}
+        confirmRemoveCategory={confirmRemoveCategory}
+        handleUpdateIcon={handleUpdateIcon}
+        toggleCategoryKm={toggleCategoryKm}
+      />
+
+      {/* Quick summary of KM-enabled categories */}
+      <div className="px-5 py-4 sm:px-6 space-y-2.5">
+        <div className="flex items-center justify-between gap-2">
+          <h3 className="text-xs font-semibold text-foreground">Categorias com registro de KM</h3>
+          <span className="text-xs text-muted-foreground tabular-nums">
+            {categoriesWithKm.length} selecionada(s)
+          </span>
         </div>
-      </CardHeader>
-
-      <CardContent className="p-5 sm:p-6 space-y-8">
-        {/* CATEGORIAS DE GANHOS */}
-        <div className="space-y-4">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400 flex items-center gap-2">
-              <TrendingUp className="w-4 h-4" /> Ganhos / Entradas ({incomeCategories.length})
-            </span>
-            <span className="text-[10px] bg-emerald-500/10 text-emerald-600 dark:text-emerald-300 px-2.5 py-1 rounded-full font-black uppercase tracking-wider">
-              Faturamento
-            </span>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-            {incomeCategories.map((cat, index) => {
-              const Icon = getIconByName(categoryIcons[cat]);
-              const isProtected = ['Pizzaria', 'Frete do Dia'].includes(cat);
-              return (
-                <div
-                  key={cat}
-                  className="flex items-center justify-between p-3.5 rounded-xl bg-muted/30 border border-border/60 hover:bg-muted/50 hover:border-emerald-500/25 transition-all"
-                >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <Popover>
-                      <PopoverTrigger
-                        className="w-10 h-10 rounded-xl bg-emerald-500/10 text-emerald-600 flex items-center justify-center shrink-0 hover:bg-emerald-500/20 transition-colors cursor-pointer border border-emerald-500/10"
-                        title="Alterar ícone"
-                      >
-                        <Icon className="w-4.5 h-4.5" />
-                      </PopoverTrigger>
-                      <PopoverContent className="w-64 p-3 bg-popover border-border rounded-xl shadow-xl" align="start">
-                        <span className="text-[10px] font-black uppercase text-muted-foreground block mb-2 tracking-wider">
-                          Escolher Ícone
-                        </span>
-                        <div className="grid grid-cols-5 gap-1.5 max-h-48 overflow-y-auto pr-1">
-                          {AVAILABLE_ICONS.map(i => {
-                            const IComp = i.icon;
-                            return (
-                              <button
-                                key={i.name}
-                                type="button"
-                                onClick={() => handleUpdateIcon(cat, i.name)}
-                                className={`p-2.5 rounded-lg flex items-center justify-center hover:bg-muted font-bold cursor-pointer transition-colors ${
-                                  categoryIcons[cat] === i.name ? 'bg-emerald-500 text-white' : 'text-muted-foreground'
-                                }`}
-                              >
-                                <IComp className="w-4 h-4" />
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </PopoverContent>
-                    </Popover>
-
-                    <div className="min-w-0">
-                      <span className="text-xs font-black text-foreground block truncate">{cat}</span>
-                      {isProtected && (
-                        <span className="text-[9px] font-bold text-emerald-600 dark:text-emerald-400 uppercase tracking-widest">
-                          Sistema
-                        </span>
-                      )}
-                    </div>
-                  </div>
-
-                  <div className="flex items-center gap-2 shrink-0">
-                    <div className="flex items-center border-r pr-2 border-border/80 gap-1">
-                      <button
-                        type="button"
-                        onClick={() => moveCategory('income', index, 'up')}
-                        disabled={index === 0}
-                        className="text-muted-foreground hover:text-foreground disabled:opacity-20 p-2 hover:bg-background rounded-lg cursor-pointer transition-all min-w-[32px] min-h-[32px] flex items-center justify-center"
-                        title="Mover para cima"
-                      >
-                        <ChevronUp className="w-4 h-4" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => moveCategory('income', index, 'down')}
-                        disabled={index === incomeCategories.length - 1}
-                        className="text-muted-foreground hover:text-foreground disabled:opacity-20 p-2 hover:bg-background rounded-lg cursor-pointer transition-all min-w-[32px] min-h-[32px] flex items-center justify-center"
-                        title="Mover para baixo"
-                      >
-                        <ChevronDown className="w-4 h-4" />
-                      </button>
-                    </div>
-
-                    {!isProtected && (
-                      <div className="flex items-center gap-1">
-                        <button
-                          type="button"
-                          onClick={() => confirmEditCategory('income', cat)}
-                          className="p-2 text-muted-foreground hover:text-primary hover:bg-background rounded-lg transition-colors cursor-pointer min-w-[32px] min-h-[32px] flex items-center justify-center"
-                          title="Renomear Categoria"
-                        >
-                          <Settings className="w-4 h-4" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => confirmRemoveCategory('income', cat)}
-                          className="p-2 text-muted-foreground hover:text-rose-500 hover:bg-rose-500/10 rounded-lg transition-colors cursor-pointer min-w-[32px] min-h-[32px] flex items-center justify-center"
-                          title="Excluir Categoria"
-                        >
-                          <X className="w-4 h-4" />
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-
-          <div className="flex gap-2 pt-1.5 max-w-md">
-            <Input
-              type="text"
-              className="h-10 rounded-xl text-xs font-semibold bg-background border-border/80 focus-visible:ring-emerald-500"
-              value={newIncomeCat}
-              onChange={e => setNewIncomeCat(e.target.value)}
-              placeholder="Nova categoria de ganho..."
-              onKeyDown={e => e.key === 'Enter' && (e.preventDefault(), addCategory('income'))}
-            />
-            <Button
-              type="button"
-              variant="secondary"
-              className="h-10 rounded-xl px-4 cursor-pointer font-extrabold text-xs flex items-center gap-1.5 bg-emerald-500/10 text-emerald-600 hover:bg-emerald-500/20 border-0"
-              onClick={() => addCategory('income')}
-            >
-              <Plus className="w-3.5 h-3.5" /> Adicionar
-            </Button>
-          </div>
+        <div className="flex flex-wrap gap-1.5">
+          {incomeCategories.map((cat) => {
+            const active = categoriesWithKm.includes(cat);
+            return (
+              <button
+                key={`km-chip-${cat}`}
+                type="button"
+                onClick={() => toggleCategoryKm(cat)}
+                className={`h-8 px-3 rounded-lg border text-xs font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
+                  active
+                    ? 'bg-primary text-primary-foreground border-primary'
+                    : 'bg-background text-muted-foreground border-border/70 hover:text-foreground hover:bg-muted/50'
+                }`}
+              >
+                {active && <Check className="w-3 h-3" />}
+                {cat}
+              </button>
+            );
+          })}
         </div>
-
-        {/* CATEGORIAS OPERACIONAIS */}
-        <div className="space-y-4 pt-6 border-t border-border/50">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold uppercase tracking-wider text-amber-600 dark:text-amber-400 flex items-center gap-2">
-              <Bike className="w-4 h-4" /> Despesas Operacionais / Veículo ({operationalCategories.length})
-            </span>
-            <span className="text-[10px] bg-amber-500/10 text-amber-600 dark:text-amber-300 px-2.5 py-1 rounded-full font-black uppercase tracking-wider">
-              Trabalho
-            </span>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-            {operationalCategories.map((cat, index) => {
-              const Icon = getIconByName(categoryIcons[cat]);
-              const isProtected = ['Combustível', 'Manutenção', 'Pedágio'].includes(cat);
-              return (
-                <div
-                  key={cat}
-                  className="flex items-center justify-between p-3.5 rounded-xl bg-muted/30 border border-border/60 hover:bg-muted/50 hover:border-amber-500/25 transition-all"
-                >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <Popover>
-                      <PopoverTrigger
-                        className="w-10 h-10 rounded-xl bg-amber-500/10 text-amber-600 flex items-center justify-center shrink-0 hover:bg-amber-500/20 transition-colors cursor-pointer border border-amber-500/10"
-                        title="Alterar ícone"
-                      >
-                        <Icon className="w-4.5 h-4.5" />
-                      </PopoverTrigger>
-                      <PopoverContent className="w-64 p-3 bg-popover border-border rounded-xl shadow-xl" align="start">
-                        <span className="text-[10px] font-black uppercase text-muted-foreground block mb-2 tracking-wider">
-                          Escolher Ícone
-                        </span>
-                        <div className="grid grid-cols-5 gap-1.5 max-h-48 overflow-y-auto pr-1">
-                          {AVAILABLE_ICONS.map(i => {
-                            const IComp = i.icon;
-                            return (
-                              <button
-                                key={i.name}
-                                type="button"
-                                onClick={() => handleUpdateIcon(cat, i.name)}
-                                className={`p-2.5 rounded-lg flex items-center justify-center hover:bg-muted font-bold cursor-pointer transition-colors ${
-                                  categoryIcons[cat] === i.name ? 'bg-amber-500 text-white' : 'text-muted-foreground'
-                                }`}
-                              >
-                                <IComp className="w-4 h-4" />
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </PopoverContent>
-                    </Popover>
-
-                    <div className="min-w-0">
-                      <span className="text-xs font-black text-foreground block truncate">{cat}</span>
-                      {isProtected && (
-                        <span className="text-[9px] font-bold text-amber-600 dark:text-amber-400 uppercase tracking-widest">
-                          Sistema
-                        </span>
-                      )}
-                    </div>
-                  </div>
-
-                  <div className="flex items-center gap-2 shrink-0">
-                    <div className="flex items-center border-r pr-2 border-border/80 gap-1">
-                      <button
-                        type="button"
-                        onClick={() => moveCategory('operational', index, 'up')}
-                        disabled={index === 0}
-                        className="text-muted-foreground hover:text-foreground disabled:opacity-20 p-2 hover:bg-background rounded-lg cursor-pointer transition-all min-w-[32px] min-h-[32px] flex items-center justify-center"
-                        title="Mover para cima"
-                      >
-                        <ChevronUp className="w-4 h-4" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => moveCategory('operational', index, 'down')}
-                        disabled={index === operationalCategories.length - 1}
-                        className="text-muted-foreground hover:text-foreground disabled:opacity-20 p-2 hover:bg-background rounded-lg cursor-pointer transition-all min-w-[32px] min-h-[32px] flex items-center justify-center"
-                        title="Mover para baixo"
-                      >
-                        <ChevronDown className="w-4 h-4" />
-                      </button>
-                    </div>
-
-                    {!isProtected && (
-                      <div className="flex items-center gap-1">
-                        <button
-                          type="button"
-                          onClick={() => confirmEditCategory('operational', cat)}
-                          className="p-2 text-muted-foreground hover:text-primary hover:bg-background rounded-lg transition-colors cursor-pointer min-w-[32px] min-h-[32px] flex items-center justify-center"
-                          title="Renomear Categoria"
-                        >
-                          <Settings className="w-4 h-4" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => confirmRemoveCategory('operational', cat)}
-                          className="p-2 text-muted-foreground hover:text-rose-500 hover:bg-rose-500/10 rounded-lg transition-colors cursor-pointer min-w-[32px] min-h-[32px] flex items-center justify-center"
-                          title="Excluir Categoria"
-                        >
-                          <X className="w-4 h-4" />
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-
-          <div className="flex gap-2 pt-1.5 max-w-md">
-            <Input
-              type="text"
-              className="h-10 rounded-xl text-xs font-semibold bg-background border-border/80 focus-visible:ring-amber-500"
-              value={newOperationalCat}
-              onChange={e => setNewOperationalCat(e.target.value)}
-              placeholder="Nova categoria operacional..."
-              onKeyDown={e => e.key === 'Enter' && (e.preventDefault(), addCategory('operational'))}
-            />
-            <Button
-              type="button"
-              variant="secondary"
-              className="h-10 rounded-xl px-4 cursor-pointer font-extrabold text-xs flex items-center gap-1.5 bg-amber-500/10 text-amber-600 hover:bg-amber-500/20 border-0"
-              onClick={() => addCategory('operational')}
-            >
-              <Plus className="w-3.5 h-3.5" /> Adicionar
-            </Button>
-          </div>
-        </div>
-
-        {/* CATEGORIAS PESSOAIS */}
-        <div className="space-y-4 pt-6 border-t border-border/50">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold uppercase tracking-wider text-rose-500 flex items-center gap-2">
-              <Heart className="w-4 h-4" /> Despesas Pessoais ({personalCategories.length})
-            </span>
-            <span className="text-[10px] bg-rose-500/10 text-rose-600 dark:text-rose-300 px-2.5 py-1 rounded-full font-black uppercase tracking-wider">
-              Vida Pessoal
-            </span>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-            {personalCategories.map((cat, index) => {
-              const Icon = getIconByName(categoryIcons[cat]);
-              return (
-                <div
-                  key={cat}
-                  className="flex items-center justify-between p-3.5 rounded-xl bg-muted/30 border border-border/60 hover:bg-muted/50 hover:border-rose-500/25 transition-all"
-                >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <Popover>
-                      <PopoverTrigger
-                        className="w-10 h-10 rounded-xl bg-rose-500/10 text-rose-600 flex items-center justify-center shrink-0 hover:bg-rose-500/20 transition-colors cursor-pointer border border-rose-500/10"
-                        title="Alterar ícone"
-                      >
-                        <Icon className="w-4.5 h-4.5" />
-                      </PopoverTrigger>
-                      <PopoverContent className="w-64 p-3 bg-popover border-border rounded-xl shadow-xl" align="start">
-                        <span className="text-[10px] font-black uppercase text-muted-foreground block mb-2 tracking-wider">
-                          Escolher Ícone
-                        </span>
-                        <div className="grid grid-cols-5 gap-1.5 max-h-48 overflow-y-auto pr-1">
-                          {AVAILABLE_ICONS.map(i => {
-                            const IComp = i.icon;
-                            return (
-                              <button
-                                key={i.name}
-                                type="button"
-                                onClick={() => handleUpdateIcon(cat, i.name)}
-                                className={`p-2.5 rounded-lg flex items-center justify-center hover:bg-muted font-bold cursor-pointer transition-colors ${
-                                  categoryIcons[cat] === i.name ? 'bg-rose-500 text-white' : 'text-muted-foreground'
-                                }`}
-                              >
-                                <IComp className="w-4 h-4" />
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </PopoverContent>
-                    </Popover>
-
-                    <div className="min-w-0">
-                      <span className="text-xs font-black text-foreground block truncate">{cat}</span>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center gap-2 shrink-0">
-                    <div className="flex items-center border-r pr-2 border-border/80 gap-1">
-                      <button
-                        type="button"
-                        onClick={() => moveCategory('personal', index, 'up')}
-                        disabled={index === 0}
-                        className="text-muted-foreground hover:text-foreground disabled:opacity-20 p-2 hover:bg-background rounded-lg cursor-pointer transition-all min-w-[32px] min-h-[32px] flex items-center justify-center"
-                        title="Mover para cima"
-                      >
-                        <ChevronUp className="w-4 h-4" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => moveCategory('personal', index, 'down')}
-                        disabled={index === personalCategories.length - 1}
-                        className="text-muted-foreground hover:text-foreground disabled:opacity-20 p-2 hover:bg-background rounded-lg cursor-pointer transition-all min-w-[32px] min-h-[32px] flex items-center justify-center"
-                        title="Mover para baixo"
-                      >
-                        <ChevronDown className="w-4 h-4" />
-                      </button>
-                    </div>
-
-                    <div className="flex items-center gap-1">
-                      <button
-                        type="button"
-                        onClick={() => confirmEditCategory('personal', cat)}
-                        className="p-2 text-muted-foreground hover:text-primary hover:bg-background rounded-lg transition-colors cursor-pointer min-w-[32px] min-h-[32px] flex items-center justify-center"
-                        title="Renomear Categoria"
-                      >
-                        <Settings className="w-4 h-4" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => confirmRemoveCategory('personal', cat)}
-                        className="p-2 text-muted-foreground hover:text-rose-500 hover:bg-rose-500/10 rounded-lg transition-colors cursor-pointer min-w-[32px] min-h-[32px] flex items-center justify-center"
-                        title="Excluir Categoria"
-                      >
-                        <X className="w-4 h-4" />
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-
-          <div className="flex gap-2 pt-1.5 max-w-md">
-            <Input
-              type="text"
-              className="h-10 rounded-xl text-xs font-semibold bg-background border-border/80 focus-visible:ring-rose-500"
-              value={newPersonalCat}
-              onChange={e => setNewPersonalCat(e.target.value)}
-              placeholder="Nova categoria pessoal..."
-              onKeyDown={e => e.key === 'Enter' && (e.preventDefault(), addCategory('personal'))}
-            />
-            <Button
-              type="button"
-              variant="secondary"
-              className="h-10 rounded-xl px-4 cursor-pointer font-extrabold text-xs flex items-center gap-1.5 bg-rose-500/10 text-rose-600 hover:bg-rose-500/20 border-0"
-              onClick={() => addCategory('personal')}
-            >
-              <Plus className="w-3.5 h-3.5" /> Adicionar
-            </Button>
-          </div>
-        </div>
-
-        {/* SEÇÃO ODÔMETRO (KM INICIAL E FINAL) */}
-        <div className="space-y-4 pt-6 border-t border-border/50 bg-muted/20 -mx-5 -mb-5 p-5 rounded-b-2xl">
-          <div className="flex items-center justify-between">
-            <div>
-              <span className="text-xs font-black uppercase tracking-wider text-foreground block">
-                Uso do Odômetro (KM Inicial / Final)
-              </span>
-              <span className="text-[11px] text-muted-foreground">
-                Selecione quais categorias de ganho devem solicitar campos de odômetro para cálculo automático de km
-                rodado e estimativa de combustível.
-              </span>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap gap-2 pt-1">
-            {incomeCategories.map(cat => {
-              const isActive = categoriesWithKm.includes(cat);
-              return (
-                <button
-                  key={cat}
-                  type="button"
-                  onClick={() => toggleCategoryKm(cat)}
-                  className={`px-4 py-2.5 rounded-xl text-xs font-bold border transition-all cursor-pointer flex items-center gap-1.5 ${
-                    isActive
-                      ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm font-extrabold'
-                      : 'bg-card text-muted-foreground border-border hover:bg-muted hover:text-foreground'
-                  }`}
-                >
-                  {isActive && <Check className="w-3.5 h-3.5 stroke-[3]" />}
-                  {cat}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      </CardContent>
-    </Card>
+      </div>
+    </section>
   );
 }
